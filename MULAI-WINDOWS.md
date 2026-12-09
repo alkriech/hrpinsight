@@ -1,8 +1,10 @@
-# Menjalankan HAFECS Insight di Windows
+# Menjalankan HRP Insight di Windows
+
+**Langkah 0 (penting):** perintah `npm` harus dijalankan di dalam folder proyek. Buka folder hasil ekstrak di File Explorer, klik address bar, ketik `cmd`, lalu Enter. Cek dengan `dir package.json`; jika file itu tidak muncul, Anda belum berada di folder yang benar. Folder `node_modules` tidak disertakan di ZIP ini, jadi `npm ci` wajib dijalankan.
 
 Paket ini memiliki setup database dan admin lokal. Gunakan Node.js 22.13 atau lebih baru. Ekstrak ZIP lalu buka CMD pada folder yang berisi package.json. Hentikan server versi lama dengan Ctrl+C terlebih dahulu.
 
-Jika memperbarui folder lama, salin source dari ZIP ini ke folder proyek lama. Jangan menghapus .wrangler atau .dev.vars jika sudah berisi data. Dependency tidak berubah sehingga node_modules yang instalasinya sudah selesai dapat dipertahankan.
+Jika memperbarui folder lama, salin source dari ZIP ini ke folder proyek lama. Jangan menghapus .wrangler atau .dev.vars jika sudah berisi data. ZIP ini sengaja tidak menyertakan keduanya; `npm run setup:local` membuat yang baru. Dependency tidak berubah sehingga node_modules yang instalasinya sudah selesai dapat dipertahankan.
 
 Jika ini folder baru, pasang dependency:
 
@@ -32,7 +34,11 @@ Untuk melihat aplikasi dengan data contoh kegiatan, formulir, respons, template,
 npm run seed:dummy
 ```
 
-Perintah ini menghapus dan menyusun ulang data bisnis lokal (kegiatan, formulir, respons, template, Bantuan & Masukan, audit) lalu mengisi sekitar 15 kegiatan, 29 formulir, dan ribuan respons contoh yang deterministik. Tidak ada akun demo tambahan yang dibuat: akun yang ada (`hafecs-admin`, `hafecs-ira`) tetap berlaku dengan sandi tidak berubah dan akun ber-role staf diberi akses semua kegiatan contoh. Data contoh hanya ditulis ke database lokal; situs online tidak pernah menerima data contoh. Setelah seed, jalankan `npm run dev` seperti biasa.
+Perintah ini menghapus dan menyusun ulang data bisnis lokal (kegiatan, formulir, respons, template, Bantuan & Masukan, audit) lalu mengisi sekitar 15 kegiatan, 29 formulir, dan ribuan respons contoh yang deterministik. Tidak ada akun demo tambahan yang dibuat: akun yang ada (`hrportal-admin`, `hrportal-ira`) tetap berlaku dengan sandi tidak berubah dan akun ber-role staf diberi akses semua kegiatan contoh. Data contoh hanya ditulis ke database lokal; situs online tidak pernah menerima data contoh. Setelah seed, jalankan `npm run dev` seperti biasa.
+
+Sandi minimal 12 karakter. Perintah `npm run build` memerlukan bash dan GNU timeout (Git Bash/WSL); di CMD Windows gunakan `npm run build:local`.
+
+Catatan Windows: `npm run build:local`, `npm run typecheck`, dan `npm run test:security` adalah pemeriksaan utama dan berjalan normal. Pada sebagian PC perusahaan, Windows Application Control dapat memblokir binary native `workerd`/`rolldown` versi baru sehingga `npm run dev` gagal dengan `spawn UNKNOWN`/“blocked by policy”. Ini hanya masalah dev server lokal di PC tersebut (bukan masalah build/deploy Cloudflare). Jika terjadi, jalankan dev di WSL/Linux/CI, atau minta IT mengecualikan binary `node_modules` yang diblokir; jangan menurunkan versi dependency hanya untuk menghindarinya.
 
 Buka http://localhost:5173. Gunakan alamat ini persis, bukan 127.0.0.1, karena validasi Origin harus sesuai. Masuk menggunakan akun yang dibuat di terminal, lalu ganti sandi sementara pada halaman akun. Server hanya mendengarkan localhost. Tutup server dengan Ctrl+C; untuk penggunaan berikutnya cukup npm run dev.
 

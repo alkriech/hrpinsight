@@ -13,13 +13,13 @@ const db=new DatabaseSync(':memory:');db.exec('PRAGMA foreign_keys=ON');
 for(const file of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort())db.exec(readFileSync('drizzle/'+file,'utf8'));
 class Statement{constructor(sql,args=[]){this.sql=sql;this.args=args;}bind(...args){return new Statement(this.sql,args);}async first(){return db.prepare(this.sql).get(...this.args)??null;}async all(){return {results:db.prepare(this.sql).all(...this.args)};}async run(){const r=db.prepare(this.sql).run(...this.args);return {success:true,meta:{changes:Number(r.changes)}};}}
 const binding={prepare:sql=>new Statement(sql),batch:async statements=>{db.exec('BEGIN');try{const result=[];for(const s of statements)result.push(await s.run());db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}};
-const storage=new Map();const BUCKET={put:async(key,bytes,meta)=>storage.set(key,{bytes,meta}),get:async key=>storage.has(key)?{body:storage.get(key).bytes}:null,delete:async key=>storage.delete(key)};
-const DATA_KEY='a1'.repeat(32),APP_ORIGIN='https://hafecs.test';const service=createService({DB:binding,BUCKET,DATA_KEY,APP_ORIGIN,SETUP_MODE:'owner-private'});
+const storage=new Map();const BUCKET={put:async(key,bytes,meta)=>storage.set(key,{bytes,meta}),get:async key=>storage.has(key)?{body:storage.get(key).bytes}:null,delete:async key=>storage.delete(key),list:async({prefix=''}={})=>({objects:[...storage.keys()].filter(k=>k.startsWith(prefix)).sort().map(key=>({key})),truncated:false})};
+const DATA_KEY='a1'.repeat(32),APP_ORIGIN='https://hrportal.test';const service=createService({DB:binding,BUCKET,DATA_KEY,APP_ORIGIN,SETUP_MODE:'owner-private'});
 let cookie='',training='',fid='',token='',form='',responseId='',staffId='',analystId='';const password='private-testing-passphrase-7631';
-async function request(path,method='GET',body,options={}){const headers={'Origin':options.origin??APP_ORIGIN,'X-Hafecs-Request':'1',...(options.cookie!==undefined?{Cookie:options.cookie}:cookie?{Cookie:cookie}:{}),...(body instanceof FormData?{}:body!==undefined?{'Content-Type':'application/json'}:{}),...(options.token?{Authorization:'Bearer '+options.token}:{}),...(options.setup?{'oai-authenticated-user-id':'trusted-owner'}:{}),...(options.headers??{})};const r=await service(new Request(APP_ORIGIN+'/api/'+path,{method,headers,body:body instanceof FormData?body:body===undefined?undefined:JSON.stringify(body)}));let data;if(r.headers.get('content-type')?.includes('json'))data=await r.json();else data=await r.text();return {status:r.status,data,headers:r.headers};}
+async function request(path,method='GET',body,options={}){const headers={'Origin':options.origin??APP_ORIGIN,'X-Hrportal-Request':'1',...(options.cookie!==undefined?{Cookie:options.cookie}:cookie?{Cookie:cookie}:{}),...(body instanceof FormData?{}:body!==undefined?{'Content-Type':'application/json'}:{}),...(options.token?{Authorization:'Bearer '+options.token}:{}),...(options.setup?{'oai-authenticated-user-id':'trusted-owner'}:{}),...(options.headers??{})};const r=await service(new Request(APP_ORIGIN+'/api/'+path,{method,headers,body:body instanceof FormData?body:body===undefined?undefined:JSON.stringify(body)}));let data;if(r.headers.get('content-type')?.includes('json'))data=await r.json();else data=await r.text();return {status:r.status,data,headers:r.headers};}
 const q=(id,type,label,options=[])=>({id,type,label,options,help:'',required:true,scale:5,allowOther:false,scored:false,multiCorrect:[],weight:1});
 await test('private setup, username authentication, secure cookie, and no public registration',async()=>{assert.equal((await request('trainings')).status,401);assert.equal((await request('setup','POST',{username:'owner',name:'Pemilik',password},{cookie:''})).status,403);const r=await request('setup','POST',{username:'owner',name:'Pemilik',password},{setup:true});assert.equal(r.status,200,JSON.stringify(r.data));cookie=r.headers.get('set-cookie').split(';')[0];assert.match(r.headers.get('set-cookie'),/HttpOnly; Secure; SameSite=Strict/);const u=await request('session');assert.equal(u.data.user.username,'owner');assert.equal(u.data.user.email,undefined);assert.equal((await request('setup','POST',{username:'hijack',name:'Other',password},{setup:true})).status,409);});
-await test('cross-origin requests and missing custom header cannot mutate state',async()=>{assert.equal((await request('trainings','POST',{name:'No'},{origin:'https://evil.test'})).status,403);assert.equal((await request('trainings','POST',{name:'No'},{headers:{'X-Hafecs-Request':''}})).status,403);});
+await test('cross-origin requests and missing custom header cannot mutate state',async()=>{assert.equal((await request('trainings','POST',{name:'No'},{origin:'https://evil.test'})).status,403);assert.equal((await request('trainings','POST',{name:'No'},{headers:{'X-Hrportal-Request':''}})).status,403);});
 await test('complete training fields persist and duration requires whole minutes',async()=>{assert.equal((await request('trainings','POST',{name:'Pelatihan',program:'IHT',status:'Rencana',details:{duration:'sehari'}})).status,400);const r=await request('trainings','POST',{name:'Pelatihan Numerasi',program:'IHT',status:'Rencana',start_date:'2026-09-08',end_date:'2026-09-09',details:{duration:120,price:50000,participant_count:20,timezone:'WIB'}});assert.equal(r.status,201);training=r.data.id;const t=(await request('trainings/'+training)).data.training;assert.equal(t.details.duration,120);assert.equal((await request('trainings/'+training,'PUT',{...t,version:99})).status,409);});
 await test('builder fields, explicit pairing and no default identity questions',async()=>{const r=await request('trainings/'+training+'/forms','POST',{title:'Pre-test',type:'pretest'});fid=r.data.id;form=(await request('forms/'+fid)).data.form;assert.deepEqual(form.questions,[]);assert.equal(form.pair_question_id,null);const qs=[q('code','short_text','Kode kegiatan'),{...q('choice','single_choice','Berapa hasilnya?',['A','B']),allowOther:true,scored:true,correctAnswer:'B',weight:2},q('title','section','Informasi tambahan'),q('break','pagebreak','Bagian 2'),q('multi','multiple_choice','Pilih praktik',['C','D'])];let update=await request('forms/'+fid,'PUT',{...form,questions:qs,pair_question_id:'code'});assert.equal(update.status,200,JSON.stringify(update.data));form=(await request('forms/'+fid)).data.form;token=form.share_code;assert.equal((await request('forms/'+fid+'/status','POST',{status:'published'})).status,200);});
 await test('public API uses the secret fragment through Authorization and strips answer keys',async()=>{assert.equal((await request('public/'+fid,'GET',undefined,{cookie:''})).status,404);const r=await request('public/'+fid,'GET',undefined,{cookie:'',token});assert.equal(r.status,200);const question=r.data.questions.find(q=>q.id==='choice');for(const k of ['correctAnswer','multiCorrect','scored','weight'])assert.equal(question[k],undefined);assert.equal(r.data.share_code,undefined);assert.equal(r.data.training_id,undefined);assert.equal(r.headers.get('cache-control'),'no-store, max-age=0');});
@@ -107,5 +107,45 @@ await test('help desk accepts authenticated reports, restricts inbox, and enforc
   assert.equal((await request('help/messages')).data.reports.length, 2);
   for (let i = 0; i < 5; i++) { r = await request('help', 'POST', mk('bug', 'Uji batas harian untuk keamanan dan pencegahan penyalahgunaan kiriman.')); assert.equal(r.status, 201); }
   assert.equal((await request('help', 'POST', mk('bug', 'Uji batas harian untuk keamanan dan pencegahan penyalahgunaan kiriman.'))).status, 429);
+});
+await test('rekap pelatihan: pembuat, filter tahun, import upsert, arsip, dan ekspor', async () => {
+  const list = await request('trainings?year=2026');
+  assert.equal(list.status, 200);
+  assert.equal(typeof list.data.total, 'number');
+  const found = list.data.trainings.find(t => t.id === training);
+  assert.ok(found);
+  assert.equal(found.creator_name, 'Pemilik');
+  assert.equal(found.creator_username, 'owner');
+
+  const created = await request('trainings/import', 'POST', { rows: [{ name: 'Import baru', program: 'IHT', status: 'Rencana', start_date: '2025-03-01', end_date: '2025-03-01', location: '', facilitator: '', details: {} }] });
+  assert.equal(created.status, 200, JSON.stringify(created.data));
+  assert.equal(created.data.created, 1);
+
+  const imported = (await request('trainings?year=2025')).data.trainings[0];
+  assert.equal(imported.name, 'Import baru');
+  const facets = (await request('trainings/filters')).data;
+  assert.ok(facets.years.some(y => y.year === '2025'));
+  assert.ok(facets.creators.some(c => c.username === 'owner'));
+  assert.ok(facets.totals.trainings >= 1);
+  assert.ok((await request('trainings/options')).data.trainings.some(t => t.id === imported.id));
+  const updated = await request('trainings/import', 'POST', { rows: [{ id: imported.id, version: imported.version, name: 'Import diperbarui', program: 'IHT', status: 'Selesai', start_date: '2025-03-01', end_date: '2025-03-01', location: '', facilitator: '', details: {} }] });
+  assert.equal(updated.status, 200, JSON.stringify(updated.data));
+  assert.equal(updated.data.updated, 1);
+  assert.equal((await request('trainings/import', 'POST', { rows: [{ id: imported.id, version: 999, name: 'Konflik', program: 'IHT', status: 'Selesai', details: {} }] })).status, 422);
+
+  assert.equal((await request('trainings/archive', 'POST', { ids: [imported.id], archived: true })).status, 200);
+  assert.equal((await request('trainings?year=2025')).data.trainings.length, 0);
+  assert.equal((await request('trainings?year=2025&archived=only')).data.trainings[0].archived, true);
+  assert.equal((await request('trainings/archive', 'POST', { ids: [imported.id], archived: false })).status, 200);
+
+  const exported = await request('trainings/export?format=json&year=2025&page_size=1000');
+  assert.equal(exported.status, 200);
+  assert.equal(exported.data.rows[0]['ID'], imported.id);
+  assert.equal(exported.data.rows[0]['Dibuat oleh'], 'Pemilik');
+
+  const analystLogin = await request('login', 'POST', { username: 'analyst', password: password + '-new' }, { cookie: '' });
+  const analystCookie = analystLogin.headers.get('set-cookie').split(';')[0];
+  assert.equal((await request('trainings/import', 'POST', { rows: [{ name: 'Ditolak', program: 'IHT', status: 'Rencana', details: {} }] }, { cookie: analystCookie })).status, 403);
+  assert.equal((await request('trainings/archive', 'POST', { ids: [imported.id], archived: true }, { cookie: analystCookie })).status, 403);
 });
 db.close();
