@@ -18,11 +18,58 @@ export type Training = {
     details: Record<string, string | number>;
     version: number;
     created_by: string;
+    creator_name: string;
+    creator_username: string;
     form_count: number;
     response_count: number;
     banner?: boolean;
+    archived: number;
     created_at: string;
+    updated_at?: string;
 };
+export const TRAINING_EXPORT_COLUMNS = ['ID', 'Versi', 'Tahun', 'Bulan', 'Tanggal mulai', 'Tanggal selesai', 'Waktu mulai', 'Waktu selesai', 'Zona waktu', 'Durasi (menit)', 'Program', 'Nama kegiatan', 'Kategori materi', 'Jenjang', 'Penyelenggara', 'Metode', 'Lokasi', 'Judul materi sesi', 'Skema', 'Jumlah peserta', 'Harga per peserta (Rp)', 'Penanggung jawab', 'Trainer', 'Co-trainer', 'Status', 'Tautan dokumentasi', 'Tautan pendaftaran', 'Tautan grup', 'Tautan pertemuan', 'Tautan materi', 'Formulir', 'Respons', 'Dibuat oleh', 'Username pembuat', 'Diarsipkan'] as const;
+export const TRAINING_IMPORT_FIELDS: Record<string, string> = { 'Nama kegiatan': 'name', 'Program': 'program', 'Status': 'status', 'Tanggal mulai': 'start_date', 'Tanggal selesai': 'end_date', 'Lokasi': 'location', 'Trainer': 'facilitator', 'Durasi (menit)': 'details.duration', 'Zona waktu': 'details.timezone', 'Waktu mulai': 'details.start_time', 'Waktu selesai': 'details.end_time', 'Kategori materi': 'details.category', 'Jenjang': 'details.grade_level', 'Penyelenggara': 'details.organizer', 'Metode': 'details.method', 'Skema': 'details.scheme', 'Jumlah peserta': 'details.participant_count', 'Harga per peserta (Rp)': 'details.price', 'Penanggung jawab': 'details.pic', 'Co-trainer': 'details.co_trainer', 'Judul materi sesi': 'details.description', 'Tautan dokumentasi': 'details.documentation_url', 'Tautan pendaftaran': 'details.registration_link', 'Tautan grup': 'details.group_link', 'Tautan pertemuan': 'details.meeting_link', 'Tautan materi': 'details.content_link' };
+const exportValue = (value: unknown) => value === undefined || value === null ? '' : value as string | number;
+export function trainingExportRecord(t: Training): Record<string, string | number> {
+    const d = t.details ?? {};
+    return {
+        'ID': t.id,
+        'Versi': t.version,
+        'Tahun': String(t.start_date ?? '').slice(0, 4),
+        'Bulan': String(t.start_date ?? '').slice(0, 7),
+        'Tanggal mulai': t.start_date ?? '',
+        'Tanggal selesai': t.end_date ?? '',
+        'Waktu mulai': exportValue(d.start_time),
+        'Waktu selesai': exportValue(d.end_time),
+        'Zona waktu': exportValue(d.timezone),
+        'Durasi (menit)': exportValue(d.duration),
+        'Program': t.program,
+        'Nama kegiatan': t.name,
+        'Kategori materi': exportValue(d.category),
+        'Jenjang': exportValue(d.grade_level),
+        'Penyelenggara': exportValue(d.organizer),
+        'Metode': exportValue(d.method),
+        'Lokasi': t.location ?? '',
+        'Judul materi sesi': exportValue(d.description),
+        'Skema': exportValue(d.scheme),
+        'Jumlah peserta': exportValue(d.participant_count),
+        'Harga per peserta (Rp)': exportValue(d.price),
+        'Penanggung jawab': exportValue(d.pic),
+        'Trainer': t.facilitator ?? '',
+        'Co-trainer': exportValue(d.co_trainer),
+        'Status': t.status,
+        'Tautan dokumentasi': exportValue(d.documentation_url),
+        'Tautan pendaftaran': exportValue(d.registration_link),
+        'Tautan grup': exportValue(d.group_link),
+        'Tautan pertemuan': exportValue(d.meeting_link),
+        'Tautan materi': exportValue(d.content_link),
+        'Formulir': t.form_count ?? 0,
+        'Respons': t.response_count ?? 0,
+        'Dibuat oleh': t.creator_name ?? '',
+        'Username pembuat': t.creator_username ?? '',
+        'Diarsipkan': t.archived ? 'Ya' : 'Tidak'
+    };
+}
 export type FormRecord = {
     id: string;
     training_id: string;
@@ -39,6 +86,7 @@ export type FormRecord = {
     expires_at: string | null;
     share_code?: string;
     response_count: number;
+    created_at: string;
     updated_at: string;
 };
 export type Member = {
@@ -68,7 +116,7 @@ export function cleanQuestions(input: unknown): Question[] { const qs = z.array(
     }
 } return qs; }
 export function publicQuestions(qs: Question[]) { return qs.map(({ correctAnswer, multiCorrect, weight, scored, ...q }) => q); }
-export function validateAnswers(qs: Question[], raw: unknown): Record<string, Answer> { const answers = z.record(z.union([z.string().max(10000), z.array(z.string().max(500)).max(40)])).parse(raw); const out: Record<string, Answer> = {}; for (const q of qs.filter(q => !['section', 'pagebreak'].includes(q.type))) {
+export function validateAnswers(qs: Question[], raw: unknown): Record<string, Answer> { const answers = z.record(z.string(), z.union([z.string().max(10000), z.array(z.string().max(500)).max(40)])).parse(raw); const out: Record<string, Answer> = {}; for (const q of qs.filter(q => !['section', 'pagebreak'].includes(q.type))) {
     const v = answers[q.id];
     const empty = v === undefined || (typeof v === 'string' ? !v.trim() : !v.length);
     if (empty) {
@@ -77,6 +125,9 @@ export function validateAnswers(qs: Question[], raw: unknown): Record<string, An
         continue;
     }
     const validOption = (s: string) => q.options.includes(s) || (q.allowOther && s.startsWith('__other__:') && !!s.slice(10).trim());
+    const emptyOther = (Array.isArray(v) ? v : [v]).some(s => typeof s === 'string' && s.startsWith('__other__:') && !s.slice(10).trim());
+    if (q.allowOther && emptyOther)
+        throw new Error(`Isi kolom "Lainnya" atau batalkan pilihannya: ${q.label}`);
     if (q.type === 'multiple_choice') {
         if (!Array.isArray(v) || new Set(v).size !== v.length || v.some(s => !validOption(s)))
             throw new Error(`Pilihan tidak valid: ${q.label}`);

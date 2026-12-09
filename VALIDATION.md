@@ -1,4 +1,6 @@
-# Catatan validasi HAFECS Insight
+# Catatan validasi HRP Insight
+
+Pembaruan: `npm test` kini menjalankan TypeScript plus 32 skenario (23 keamanan awal + 9 regresi perbaikan di `tests/hardening.test.mjs`), dan `npm run test:local` tetap lulus. Build produksi (`npm run build:local`) dan smoke test dev server nyata (halaman, login, cookie, blokir lintas origin) dijalankan di Linux. Belum diuji di browser nyata atau Windows native.
 
 Pengujian dilakukan terhadap kode backend yang sama dengan route produksi, menggunakan adapter SQLite in-memory dengan foreign key aktif dan transaksi untuk emulasi D1 batch. Object storage menggunakan adapter sementara. Seluruh isi pengujian bersifat sintetis dan tidak pernah dimasukkan ke database produksi.
 

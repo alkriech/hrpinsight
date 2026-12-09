@@ -4,7 +4,7 @@ import hostingConfig from "./.sites/hosting.json";
 import localConfig from "./wrangler.local.json";
 import { sites } from "./build/sites-vite-plugin";
 
-const HAFECS_PLACEHOLDER_DATABASE_ID =
+const HRPORTAL_PLACEHOLDER_DATABASE_ID =
   localConfig.d1_databases[0].database_id;
 
 const { d1, r2 } = hostingConfig;
@@ -13,12 +13,15 @@ const localBindingConfig = {
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
   compatibility_date: localConfig.compatibility_date,
+  triggers: {
+    crons: ["0 18 * * *"],
+  },
   d1_databases: d1
     ? [
         {
           binding: d1,
-          database_name: "hafecs-d1",
-          database_id: HAFECS_PLACEHOLDER_DATABASE_ID,
+          database_name: "hrportal-d1",
+          database_id: HRPORTAL_PLACEHOLDER_DATABASE_ID,
         },
       ]
     : [],
@@ -26,7 +29,7 @@ const localBindingConfig = {
     ? [
         {
           binding: r2,
-          bucket_name: "hafecs-r2",
+          bucket_name: "hrportal-r2",
         },
       ]
     : [],
@@ -42,8 +45,7 @@ export default defineConfig(async () => {
 
   return {
     server: {
-      host: "0.0.0.0",
-      allowedHosts: ["terminal.local"],
+      host: "localhost",
     },
     plugins: [
       vinext(),

@@ -44,7 +44,12 @@ export function RichEditor({ question, onChange, disabled }: {
     const s = window.getSelection();
     s?.removeAllRanges();
     s?.addRange(range.current);
-} document.execCommand(c, false); save(); setActive(a => ({ ...a, [c]: document.queryCommandState(c) })); } function addLink(e: React.FormEvent) { e.preventDefault(); const parsed = new URL(url); if (!['https:', 'http:'].includes(parsed.protocol))
+} document.execCommand(c, false); save(); setActive(a => ({ ...a, [c]: document.queryCommandState(c) })); } function addLink(e: React.FormEvent) { e.preventDefault(); let parsed: URL; try {
+    parsed = new URL(url);
+}
+catch {
+    return;
+} if (!['https:', 'http:'].includes(parsed.protocol))
     return; ref.current?.focus(); if (range.current && ref.current?.contains(range.current.commonAncestorContainer)) {
     const r = range.current;
     const a = document.createElement('a');

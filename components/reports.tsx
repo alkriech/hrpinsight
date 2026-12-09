@@ -1,7 +1,7 @@
-'use client';
-import { useState, useEffect, useCallback } from 'react';
+﻿'use client';
+import { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import Link from 'next/link';
-import { ArrowLeft, Download, Printer, BarChart3, ClipboardList, ChevronLeft, ChevronRight, Eye, Folder, Trash2, FilterX, RotateCcw, Users, TrendingUp, FileCheck2, Search } from 'lucide-react';
+import { ArrowLeft, Download, Printer, BarChart3, ClipboardList, ChevronLeft, ChevronRight, Eye, Folder, Trash2, FilterX, RotateCcw, Users, TrendingUp, FileCheck2, Search, Sparkles, Copy, RefreshCw } from 'lucide-react';
 import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -11,44 +11,211 @@ import { downloadBlob } from './trainings';
 import { RichLabel } from './rich-editor';
 import type { Training, Member, Question } from '@/lib/domain';
 import { toast } from 'sonner';
-export function ReportsPage() { const [trainings, setTrainings] = useState<Training[]>([]), [tid, setTid] = useState(''), [report, setReport] = useState<any>(null), [loading, setLoading] = useState(false), [error, setError] = useState(''), [pre, setPre] = useState(''), [post, setPost] = useState(''); useEffect(() => { api('trainings').then(d => { setTrainings(d.trainings); const selected = new URLSearchParams(window.location.search).get('kegiatan'); if (selected && d.trainings.some((t: Training) => t.id === selected))
-    setTid(selected);
-else if (d.trainings.length === 1)
-    setTid(d.trainings[0].id); }).catch(e => setError(message(e))); }, []); const load = useCallback(async () => { if (!tid) {
-    setReport(null);
-    return;
-} setLoading(true); setError(''); try {
-    setReport(await api('trainings/' + tid + '/report?pre=' + encodeURIComponent(pre) + '&post=' + encodeURIComponent(post)));
+
+function pct(n: number, total: number) { return total ? Math.round(n / total * 1000) / 10 : 0; }
+function fmtPct(n: number) { return Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + '%'; }
+function isTextType(type: string) { return type === 'short_text' || type === 'long_text'; }
+
+function renderSummaryText(text: string) {
+  const raw = String(text || '').trim();
+  let lead: ReactNode = null;
+  let body = raw;
+  const colon = raw.indexOf(':');
+  if (colon > 0 && colon <= 72 && !/https?:/i.test(raw.slice(0, colon))) {
+    lead = <strong className="summary-lead">{raw.slice(0, colon + 1)} </strong>;
+    body = raw.slice(colon + 1).trimStart();
+  }
+  const re = /(\d+(?:[.,]\d+)?\s*%|\(\s*n\s*=\s*\d+\s*\)|\bn\s*=\s*\d+\b)/gi;
+  const out: ReactNode[] = [];
+  let last = 0;
+  let m: RegExpExecArray | null;
+  let k = 0;
+  while ((m = re.exec(body))) {
+    if (m.index > last) out.push(<span key={'t' + k}>{body.slice(last, m.index)}</span>);
+    out.push(<strong key={'h' + k} className="summary-hl">{m[0]}</strong>);
+    k++;
+    last = m.index + m[0].length;
+  }
+  if (last < body.length) out.push(<span key={'t' + k}>{body.slice(last)}</span>);
+  return <>{lead}{out.length ? out : body}</>;
 }
-catch (e) {
-    setError(message(e));
+
+function SummaryBlock({ title, items, ordered }: { title: string; items: string[]; ordered?: boolean }) {
+  if (!items?.length) return null;
+  return <div className="panel padded summary-block">
+    <h3 className="summary-block-title">{title}</h3>
+    <ul className={`summary-list ${ordered ? 'is-ordered' : ''}`}>
+      {items.map((p, i) => <li key={i} className="summary-point">
+        <span className={`summary-marker ${ordered ? 'is-number' : 'is-dot'}`} aria-hidden="true">{ordered ? i + 1 : ''}</span>
+        <span className="summary-point-text">{renderSummaryText(p)}</span>
+      </li>)}
+    </ul>
+  </div>;
 }
-finally {
-    setLoading(false);
-} }, [tid, pre, post]); useEffect(() => { load(); }, [load]); const pair = report?.pairing; return <><div className="no-print"><PageHead title="Laporan dan analisis"><Action variant="outline" disabled={!report} onClick={() => window.print()}><Printer size={16}/> Cetak PDF</Action></PageHead>{!tid ? (trainings.length > 0 ? <section className="panel padded project-panel"><span className="eyebrow">DAFTAR KEGIATAN</span><div className="project-grid">{trainings.map(t => <button key={t.id} type="button" className="project-card" onClick={() => { setTid(t.id); setPre(''); setPost(''); }}><span className="project-thumb">{t.banner ? <img className="project-thumb-banner" src={'/api/trainings/' + t.id + '/banner'} alt={t.name}/> : <Folder size={26}/>}</span><span className="project-name">{t.name}</span><span className="project-program">{t.program}</span><span className="project-date">{formatDate(t.start_date)}</span></button>)}</div></section> : null) : <><button className="back-link" onClick={() => { setTid(''); setPre(''); setPost(''); }}><ArrowLeft size={15}/> Kembali ke daftar kegiatan</button>{report && <div className="report-filters panel"><Field label="Formulir pre-test"><Pick value={pre || pair?.pre_id || ''} onChange={setPre} options={[["", 'Otomatis'], ...report.forms.filter((f: any) => f.type === 'pretest').map((f: any) => [f.id, f.title + ' · v' + f.version])]} label="Pilih pre-test"/></Field><Field label="Formulir post-test"><Pick value={post || pair?.post_id || ''} onChange={setPost} options={[["", 'Otomatis'], ...report.forms.filter((f: any) => f.type === 'posttest').map((f: any) => [f.id, f.title + ' · v' + f.version])]} label="Pilih post-test"/></Field></div>}</>}</div>{error ? <p className="error-box">{error}</p> : loading ? null : !report && trainings.length === 0 ? <div className="panel"><Blank icon={BarChart3} title="Belum ada kegiatan" text=""/></div> : report ? <div className="report-document"><header className="report-title"><div><span className="eyebrow">HAFECS RESEARCH & PUBLICATION</span><h2>{report.training.name}</h2><p>{report.training.program} · {formatDate(report.training.start_date)} · {report.training.location || '—'}</p></div><img src="/images/logo-hrp.jpg" alt="HAFECS Research & Publication"/></header><div className="stats-grid report-stats">{[['Formulir', report.forms.length, ClipboardList], ['Respons dianalisis', report.forms.reduce((s: number, f: any) => s + f.n, 0), FileCheck2], ['Pasangan pre-test dan post-test', pair.n, Users], ['Perubahan skor', pair.gain === null ? 'Belum dapat dihitung' : (pair.gain > 0 ? '+' : '') + pair.gain + ' poin', TrendingUp]].map(([label, value, Icon]: any) => <article className="stat-card" key={label}><div className="stat-top"><span>{label}</span><Icon size={18}/></div><div className={'stat-value ' + (typeof value === 'string' ? 'stat-text' : '')}>{value}</div></article>)}</div><section className="panel padded pair-panel"><div><span className="eyebrow">HASIL BELAJAR</span><h2>Perbandingan pre-test dan post-test</h2><p>Skor 0–100 dari pasangan respons yang valid.</p>{pair.n > 0 ? <div className="pair-values"><div><span>Rata-rata pre-test</span><h3>{pair.pre_mean}</h3></div><div><span>Rata-rata post-test</span><h3>{pair.post_mean}</h3></div></div> : <><p className="notice">Belum ada pasangan respons yang bisa dihitung</p><p className="field-hint">Periksa pertanyaan pencocokan dan kunci jawaban.</p></>}<p className="field-hint">{pair.n} pasangan valid. {pair.unmatched_pre} pre-test dan {pair.unmatched_post} post-test belum berpasangan.</p></div>{pair.n > 0 && <div className="pair-chart" role="img" aria-label={`Rata-rata pre-test ${pair.pre_mean}, post-test ${pair.post_mean} dari ${pair.n} pasangan`}><ResponsiveContainer width="100%" height={240}><BarChart data={[{ name: 'Pre-test', score: pair.pre_mean }, { name: 'Post-test', score: pair.post_mean }]} barSize={65}><CartesianGrid vertical={false} stroke="#edf0f5"/><XAxis dataKey="name" axisLine={false} tickLine={false}/><YAxis domain={[0, 100]} axisLine={false} tickLine={false}/><Tooltip /><Bar dataKey="score" name="Skor rata-rata" fill="#1c507f" radius={[8, 8, 0, 0]}/></BarChart></ResponsiveContainer></div>}</section>{!report.forms.length && <Blank title="Belum ada formulir" text="" icon={ClipboardList}/>}<div className="form-report-list">{report.forms.map((f: any) => <section key={f.id} className="form-report"><div className="section-heading"><div><span className="eyebrow">FORMULIR · VERSI {f.version}</span><h2>{f.title}</h2><p className="muted">{f.n} respons dianalisis{f.excluded ? ' · ' + f.excluded + ' dikecualikan' : ''}{f.score_mean !== null ? ' · Rata-rata skor ' + f.score_mean + '/100' : ''}</p></div><Link className="text-link no-print" href={'/formulir/' + f.id + '/respons'}>Lihat respons <ChevronRight size={15}/></Link></div>{!f.n ? <div className="panel"><Blank title="Belum ada respons untuk dianalisis" text="" icon={BarChart3}/></div> : <div className="question-stats-grid">{f.questions.map((q: any) => <article className="panel padded question-stat" key={q.id}><h3>{q.label}</h3><p>{q.answered} menjawab · {q.missing} kosong{q.mean !== null ? ' · Rata-rata ' + q.mean : ''}</p>{q.distribution.length ? <div className="distribution-bars">{q.distribution.map((d: any) => <div key={d.option}><div><span>{d.option}</span><span>{d.count} ({q.answered ? Math.round(d.count / q.answered * 100) : 0}%)</span></div><div className="bar-track"><span style={{ width: (q.answered ? d.count / q.answered * 100 : 0) + '%' }}/></div></div>)}</div> : <p className="text-summary">{q.type === 'number' ? 'Rata-rata dihitung dari jawaban angka yang terisi.' : 'Jawaban lengkap di halaman respons.'}</p>}{q.type === 'multiple_choice' && <p className="field-hint">Peserta dapat memilih lebih dari satu opsi. Total persentase dapat melebihi 100%.</p>}</article>)}</div>}</section>)}</div><div className="report-method"><h3>Tentang perhitungan laporan</h3><p>Persentase dari peserta yang menjawab. Respons dikecualikan atau lewat masa simpan tidak dihitung.</p><p>Perubahan skor belum membuktikan pelatihan sebagai penyebabnya.</p><p>Data per {new Date(report.generated_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}, {new Date(report.generated_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}. Tinjau laporan bersama tim sebelum membagikannya.</p></div></div> : null}</>; }
+
+export function ReportsPage() {
+  const [trainings, setTrainings] = useState<Training[]>([]), [tid, setTid] = useState(''), [report, setReport] = useState<any>(null), [loading, setLoading] = useState(false), [error, setError] = useState(''), [pre, setPre] = useState(''), [post, setPost] = useState('');
+  const [summary, setSummary] = useState<any>(null), [sLoading, setSLoading] = useState(false), [sError, setSError] = useState(''), [sNotice, setSNotice] = useState('');
+
+  useEffect(() => { api('trainings/options').then(d => { setTrainings(d.trainings); const selected = new URLSearchParams(window.location.search).get('kegiatan'); if (selected && d.trainings.some((t: Training) => t.id === selected)) setTid(selected); else if (d.trainings.length === 1) setTid(d.trainings[0].id); }).catch(e => setError(message(e))); }, []);
+  const load = useCallback(async () => { if (!tid) { setReport(null); setSummary(null); setSError(''); setSNotice(''); return; } setLoading(true); setError(''); try { setReport(await api('trainings/' + tid + '/report?pre=' + encodeURIComponent(pre) + '&post=' + encodeURIComponent(post))); } catch (e) { setError(message(e)); } finally { setLoading(false); } }, [tid, pre, post]);
+  useEffect(() => { load(); }, [load]);
+  useEffect(() => { setSummary(null); setSError(''); setSNotice(''); }, [tid, pre, post]);
+
+  async function buildSummary(force = false) {
+    if (!tid) return;
+    setSLoading(true); setSError('');
+    try {
+      const r = await api('trainings/' + tid + '/summary?pre=' + encodeURIComponent(pre) + '&post=' + encodeURIComponent(post), 'POST', { force });
+      setSummary(r); setSNotice(r.notice || '');
+      toast.success(force ? 'Ringkasan berhasil dibuat ulang.' : 'Ringkasan siap ditinjau.');
+    } catch (e) { setSError(message(e)); }
+    finally { setSLoading(false); }
+  }
+
+  function copySummary() {
+    if (!summary) return;
+    const r = summary;
+    const lines: string[] = [];
+    lines.push('RINGKASAN LAPORAN KEGIATAN');
+    lines.push(`${r.training.name} (${r.training.program})`);
+    lines.push(`Periode: ${formatDate(r.training.start_date)}${r.training.end_date ? ' - ' + formatDate(r.training.end_date) : ''}${r.training.location ? ' | Lokasi: ' + r.training.location : ''}`);
+    lines.push('');
+    lines.push('Catatan data dan metode:');
+    lines.push(`- Sumber data: respons formulir kegiatan (${r.metrics.total_responses} respons dari ${r.metrics.form_count} formulir).`);
+    if (r.metrics.total_excluded) lines.push(`- ${r.metrics.total_excluded} respons dikecualikan dari analisis.`);
+    (r.summary.method_notes || []).forEach((n: string) => lines.push('- ' + n));
+    lines.push('');
+    lines.push('Ringkasan eksekutif:');
+    (r.summary.executive_summary || []).forEach((n: string, i: number) => lines.push(`${i + 1}. ${n}`));
+    lines.push('');
+    lines.push('Temuan utama:');
+    (r.summary.key_findings || []).forEach((n: string) => lines.push('- ' + n));
+    (r.summary.text_questions || []).forEach((q: any) => {
+      if (!q.themes?.length) return;
+      lines.push('');
+      lines.push(`Temuan jawaban isian: ${q.question_label} (n = ${q.answered})`);
+      q.themes.forEach((t: any) => {
+        lines.push(`- ${t.name}: ${t.count} (${fmtPct(t.percent)})`);
+        if (t.representative_quote) lines.push(`  Kutipan perwakilan: "${t.representative_quote}" — Peserta`);
+      });
+    });
+    lines.push('');
+    lines.push('Saran dan rekomendasi:');
+    (r.summary.recommendations || []).forEach((n: string) => lines.push('- ' + n));
+    lines.push('');
+    lines.push('Catatan: Ringkasan ini dibuat otomatis dan perlu ditinjau sebelum digunakan.');
+    navigator.clipboard.writeText(lines.join('\n')).then(() => toast.success('Ringkasan disalin.')).catch(() => toast.error('Gagal menyalin ringkasan.'));
+  }
+
+  const pair = report?.pairing;
+  const totalResponses = report ? report.forms.reduce((s: number, f: any) => s + f.n, 0) : 0;
+  const totalExcluded = report ? report.forms.reduce((s: number, f: any) => s + (f.excluded || 0), 0) : 0;
+  const textQuestions = report ? report.forms.flatMap((f: any) => f.questions.filter((q: any) => isTextType(q.type)).map((q: any) => ({ ...q, formTitle: f.title, formId: f.id }))) : [];
+
+  return <>
+    <div className="no-print">
+      <PageHead title="Laporan dan analisis">
+        <Action variant="outline" disabled={!report || sLoading} onClick={() => buildSummary(false)}><Sparkles size={16}/> {sLoading ? 'Membuat ringkasan...' : 'Buat ringkasan AI'}</Action>
+        <Action variant="outline" disabled={!report} onClick={() => window.print()}><Printer size={16}/> Cetak / Simpan PDF</Action>
+      </PageHead>
+      {!tid ? (trainings.length > 0 ? <section className="panel padded project-panel"><span className="eyebrow">DAFTAR KEGIATAN</span><div className="project-grid">{trainings.map(t => <button key={t.id} type="button" className="project-card" onClick={() => { setTid(t.id); setPre(''); setPost(''); }}><span className="project-thumb">{t.banner ? <img className="project-thumb-banner" src={'/api/trainings/' + t.id + '/banner'} alt={t.name}/> : <Folder size={26}/>}</span><span className="project-name">{t.name}</span><span className="project-program">{t.program}</span><span className="project-date">{formatDate(t.start_date)}</span></button>)}</div></section> : null) : <>
+        <button className="back-link" onClick={() => { setTid(''); setPre(''); setPost(''); setSummary(null); }}><ArrowLeft size={15}/> Kembali ke daftar kegiatan</button>
+        {report && <div className="report-filters panel"><Field label="Formulir pre-test"><Pick value={pre || pair?.pre_id || ''} onChange={setPre} options={[["", 'Otomatis'], ...report.forms.filter((f: any) => f.type === 'pretest').map((f: any) => [f.id, f.title + ' - v' + f.version])]} label="Pilih pre-test"/></Field><Field label="Formulir post-test"><Pick value={post || pair?.post_id || ''} onChange={setPost} options={[["", 'Otomatis'], ...report.forms.filter((f: any) => f.type === 'posttest').map((f: any) => [f.id, f.title + ' - v' + f.version])]} label="Pilih post-test"/></Field></div>}
+      </>}
+    </div>
+    {error ? <p className="error-box">{error}</p> : loading ? null : !report && trainings.length === 0 ? <div className="panel"><Blank icon={BarChart3} title="Belum ada kegiatan" text=""/></div> : report ? <div className="report-document">
+      {report.training.banner && <img className="report-banner" src={'/api/trainings/' + report.training.id + '/banner'} alt={'Banner ' + report.training.name}/>}
+      <header className="report-title"><div><span className="eyebrow">RESEARCH & PUBLICATION</span><h2>{report.training.name}</h2><p>{report.training.program} | {formatDate(report.training.start_date)}{report.training.end_date ? ' - ' + formatDate(report.training.end_date) : ''} | {report.training.location || '-'}</p></div><img src="/images/logo-hrp.jpg" alt="Research & Publication"/></header>
+
+      <section className="panel padded"><span className="eyebrow">CATATAN DATA DAN METODE</span><h2>Ringkasan data laporan</h2>
+        <p>Sumber data: respons formulir kegiatan. Analisis ini merangkum {totalResponses} respons dari {report.forms.length} formulir pada periode laporan ini{report.training.location ? `, lokasi ${report.training.location}` : ''}.</p>
+        <p>Jawaban pilihan ganda dengan opsi lebih dari satu dihitung per opsi, sehingga total persentase dapat melebihi 100%. Persentase dihitung dari jumlah peserta yang menjawab pertanyaan terkait.</p>
+        {totalExcluded > 0 && <p>{totalExcluded} respons dikecualikan dari analisis dan tidak dihitung dalam ringkasan.</p>}
+        {!report.forms.length && <p>Belum ada formulir pada kegiatan ini, sehingga ringkasan temuan belum dapat dibuat.</p>}
+      </section>
+
+      <div className="stats-grid report-stats">{[['Formulir', report.forms.length, ClipboardList], ['Respons dianalisis', totalResponses, FileCheck2], ['Pertanyaan isian', textQuestions.length, BarChart3], ['Pasangan pre/post', pair?.n || 0, Users]].map(([label, value, Icon]: any) => <article className="stat-card" key={label}><div className="stat-top"><span>{label}</span><Icon size={18}/></div><div className={'stat-value ' + (typeof value === 'string' ? 'stat-text' : '')}>{value}</div></article>)}</div>
+
+      <section className="panel padded">
+        <div className="section-heading" style={{alignItems:'flex-start', gap:12, flexWrap:'wrap'}}>
+          <div><span className="eyebrow">RINGKASAN OTOMATIS</span><h2>Ringkasan eksekutif (draft)</h2><p className="muted">Ringkasan ini dibuat otomatis dan perlu ditinjau sebelum digunakan.</p></div>
+          <div className="no-print" style={{display:'flex', gap:8, flexWrap:'wrap'}}>
+            <Action variant="outline" disabled={sLoading || !report} onClick={() => buildSummary(false)}><Sparkles size={16}/> {sLoading ? 'Membuat ringkasan...' : (summary ? 'Perbarui ringkasan' : 'Buat ringkasan AI')}</Action>
+            {summary && <Action variant="outline" disabled={sLoading} onClick={() => buildSummary(true)}><RefreshCw size={16}/> Buat ulang</Action>}
+            {summary && <Action variant="outline" onClick={copySummary}><Copy size={16}/> Salin semua poin</Action>}
+          </div>
+        </div>
+        {sNotice && <p className="notice" style={{marginTop:12}}>{sNotice}</p>}
+        {sError && <p className="error-box" style={{marginTop:12}}>{sError}</p>}
+        {!summary && !sLoading && <p className="field-hint" style={{marginTop:10}}>Tekan "Buat ringkasan AI" untuk membuat poin ringkasan yang bisa disalin ke Canva. Ringkasan akan menampilkan temuan utama, tema jawaban isian, dan saran tindak lanjut.</p>}
+        {sLoading && <p className="muted" style={{marginTop:10}}>Sedang menyiapkan ringkasan. Mohon tunggu sebentar...</p>}
+        {summary && <div className="summary-blocks" style={{marginTop:14}}>
+          <SummaryBlock title="Ringkasan eksekutif" items={summary.summary.executive_summary || []} ordered />
+          <SummaryBlock title="Temuan utama" items={summary.summary.key_findings || []} />
+          <SummaryBlock title="Saran dan rekomendasi" items={summary.summary.recommendations || []} />
+          <SummaryBlock title="Catatan data dan metode" items={summary.summary.method_notes || []} />
+        </div>}
+      </section>
+
+      {summary?.summary?.text_questions?.some((q: any) => q.themes?.length) && <section className="panel padded">
+        <span className="eyebrow">JAWABAN ISIAN (DIKUANTITATIFKAN)</span><h2>Tema jawaban peserta</h2>
+        <p className="muted">Jawaban isian dikelompokkan menjadi tema. Persentase dihitung dari jumlah peserta yang menjawab pertanyaan terkait. Kutipan ditampilkan secara anonim.</p>
+        <div className="form-report-list" style={{marginTop:14}}>
+          {summary.summary.text_questions.filter((q: any) => q.themes?.length).map((q: any) => <article key={q.question_id} className="form-report panel padded">
+            <h3>{q.question_label}</h3>
+            <p className="muted" style={{marginBottom:10}}>n = {q.answered} peserta menjawab. Pengelompokan tema dibuat otomatis dan perlu ditinjau.</p>
+            <div className="pair-chart" style={{height: Math.max(180, q.themes.length * 44)}}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={q.themes.map((t: any) => ({ name: t.name, jumlah: t.count }))} layout="vertical" margin={{ left: 10, right: 20, top: 5, bottom: 5 }}>
+                  <CartesianGrid horizontal={false} stroke="#edf0f5"/>
+                  <XAxis type="number" allowDecimals={false} axisLine={false} tickLine={false}/>
+                  <YAxis type="category" dataKey="name" width={180} axisLine={false} tickLine={false}/>
+                  <Tooltip />
+                  <Bar dataKey="jumlah" name="Jumlah jawaban" fill="#1c507f" radius={[0, 6, 6, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+            <div className="stack" style={{marginTop:12}}>
+              {q.themes.map((t: any, i: number) => <div key={i} className="individual-answer"><h4>{t.name} — {t.count} ({fmtPct(t.percent)})</h4>{t.note && <p>{t.note}</p>}{t.representative_quote && <p className="muted" style={{marginTop:4}}>“{t.representative_quote}” — Peserta</p>}</div>)}
+            </div>
+          </article>)}
+        </div>
+      </section>}
+
+      {pair && pair.pre_mean !== null && pair.post_mean !== null && <section className="panel padded pair-panel"><div><span className="eyebrow">HASIL BELAJAR (OPSIONAL)</span><h2>Perbandingan pre-test dan post-test</h2><p>Bagian ini hanya ditampilkan bila ada pasangan pre-test dan post-test yang valid. Skor 0-100 dari pasangan respons yang valid.</p>{pair.n > 0 ? <div className="pair-values"><div><span>Rata-rata pre-test</span><h3>{pair.pre_mean}</h3></div><div><span>Rata-rata post-test</span><h3>{pair.post_mean}</h3></div></div> : <><p className="notice">Belum ada pasangan respons yang bisa dihitung</p><p className="field-hint">Periksa pertanyaan pencocokan dan kunci jawaban.</p></>}<p className="field-hint">{pair.n} pasangan valid. {pair.unmatched_pre} pre-test dan {pair.unmatched_post} post-test belum berpasangan.</p></div>{pair.n > 0 && <div className="pair-chart" role="img" aria-label={`Rata-rata pre-test ${pair.pre_mean}, post-test ${pair.post_mean} dari ${pair.n} pasangan`}><ResponsiveContainer width="100%" height={240}><BarChart data={[{ name: 'Pre-test', score: pair.pre_mean }, { name: 'Post-test', score: pair.post_mean }]} barSize={65}><CartesianGrid vertical={false} stroke="#edf0f5"/><XAxis dataKey="name" axisLine={false} tickLine={false}/><YAxis domain={[0, 100]} axisLine={false} tickLine={false}/><Tooltip /><Bar dataKey="score" name="Skor rata-rata" fill="#1c507f" radius={[8, 8, 0, 0]}/></BarChart></ResponsiveContainer></div>}</section>}
+
+      {!report.forms.length && <Blank title="Belum ada formulir" text="" icon={ClipboardList}/>}
+      <div className="form-report-list">{report.forms.map((f: any) => <section key={f.id} className="form-report"><div className="section-heading"><div><span className="eyebrow">FORMULIR - VERSI {f.version}</span><h2>{f.title}</h2><p className="muted">{f.n} respons dianalisis{f.excluded ? ' - ' + f.excluded + ' dikecualikan' : ''}{f.score_mean !== null ? ' - Rata-rata skor ' + fmtPct(f.score_mean) : ''}</p></div><Link className="text-link no-print" href={'/formulir/' + f.id + '/respons'}>Lihat respons <ChevronRight size={15}/></Link></div>{!f.n ? <div className="panel"><Blank title="Belum ada respons untuk dianalisis" text="" icon={BarChart3}/></div> : <div className="question-stats-grid">{f.questions.map((q: any) => <article className="panel padded question-stat" key={q.id}><h3>{q.label}</h3><p>{q.answered} menjawab - {q.missing} kosong{q.mean !== null ? ' - Rata-rata ' + q.mean : ''}{q.answered ? ` (n = ${q.answered})` : ''}</p>{q.distribution.length ? <div className="distribution-bars">{q.distribution.map((d: any) => <div key={d.option}><div><span>{d.option}</span><span>{d.count} ({fmtPct(pct(d.count, q.answered))})</span></div><div className="bar-track"><span style={{ width: (q.answered ? d.count / q.answered * 100 : 0) + '%' }}/></div></div>)}</div> : <p className="text-summary">{q.type === 'number' ? 'Rata-rata dihitung dari jawaban angka yang terisi.' : isTextType(q.type) ? 'Jawaban isian diringkas pada bagian "Tema jawaban peserta" (jika ringkasan otomatis dibuat).' : 'Jawaban lengkap di halaman respons.'}</p>}{q.type === 'multiple_choice' && <p className="field-hint">Peserta dapat memilih lebih dari satu opsi. Total persentase dapat melebihi 100%.</p>}</article>)}</div>}</section>)}</div>
+
+      <div className="report-method"><h3>Catatan laporan</h3><p>Persentase dihitung dari peserta yang menjawab. Respons yang dikecualikan atau lewat masa simpan tidak dihitung.</p><p>Ringkasan otomatis bersifat bantuan analisis awal dan perlu ditinjau oleh tim sebelum dibagikan. Bagian pre/post-test hanya ditampilkan bila datanya tersedia dan tidak membuktikan hubungan sebab-akibat secara otomatis.</p><p>Data per {new Date(report.generated_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}, {new Date(report.generated_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}.</p></div>
+    </div> : null}</>;
+}
 export function ResponsesPage({ id, user }: {
     id: string;
     user: Member;
-}) { const [data, setData] = useState<any>(null), [form, setForm] = useState<any>(null), [error, setError] = useState(''), [query, setQuery] = useState(''), [selected, setSelected] = useState<any>(null), [review, setReview] = useState<any>(null), [reason, setReason] = useState(''), [page, setPage] = useState(0); const gate = useGate(); const load = useCallback(async () => { try {
-    const [d, f] = await Promise.all([api('forms/' + id + '/responses'), api('forms/' + id)]);
-    setData(d);
-    setForm(f.form);
-    setError('');
+}) { const [data, setData] = useState<any>(null), [form, setForm] = useState<any>(null), [error, setError] = useState(''), [query, setQuery] = useState(''), [selected, setSelected] = useState<any>(null), [review, setReview] = useState<any>(null), [reason, setReason] = useState(''), [page, setPage] = useState(0); const gate = useGate(); const gateRef = useRef(gate); gateRef.current = gate; const load = useCallback(async () => { try {
+    await gateRef.current.sensitive(async () => {
+        const [d, f] = await Promise.all([api('forms/' + id + '/responses'), api('forms/' + id)]);
+        setData(d);
+        setForm(f.form);
+        setError('');
+    });
 }
 catch (e) {
     setError(message(e));
 } }, [id]); useEffect(() => { load(); }, [load]); async function exportCsv() { try {
-    await gate.sensitive(async () => { const r = await fetch('/api/forms/' + id + '/export', { method: 'POST', credentials: 'same-origin', headers: { 'X-Hafecs-Request': '1', 'Content-Type': 'application/json' }, body: '{}' }); if (!r.ok) {
+    await gate.sensitive(async () => { const r = await fetch('/api/forms/' + id + '/export', { method: 'POST', credentials: 'same-origin', headers: { 'X-Hrportal-Request': '1', 'Content-Type': 'application/json' }, body: '{}' }); if (!r.ok) {
         const d = await r.json();
         throw new ApiError(r.status, d.error);
-    } downloadBlob(await r.blob(), 'respons-hafecs.csv'); toast.success('CSV diunduh.'); });
+    } downloadBlob(await r.blob(), 'respons-hrp-insight.csv'); toast.success('CSV diunduh.'); });
 }
 catch (e) {
     toast.error(message(e));
 } } if (error)
     return <Blank title="Respons belum dapat dibuka" text={error}/>; if (!data || !form)
     return null; const qs: Question[] = data.questions.filter((q: Question) => !['section', 'pagebreak'].includes(q.type)); const filtered = data.responses.filter((r: any) => JSON.stringify(r.answers).toLowerCase().includes(query.toLowerCase()) || r.receipt.toLowerCase().includes(query.toLowerCase())); const rows = filtered.slice(page * 25, (page + 1) * 25); const answer = (value: any) => Array.isArray(value) ? value.map(v => String(v).replace('__other__:', 'Lainnya: ')).join(', ') : String(value ?? '').replace('__other__:', 'Lainnya: '); return <><Link href={'/formulir/' + id} className="back-link"><ArrowLeft size={15}/> Kembali ke formulir</Link><PageHead title="Respons peserta"><Action variant="outline" onClick={exportCsv} disabled={!data.responses.length}><Download size={16}/> Unduh CSV</Action></PageHead><section className="panel"><div className="filter-bar"><div className="search-field"><Search size={17}/><Input value={query} onChange={e => { setQuery(e.target.value); setPage(0); }} aria-label="Cari respons"/></div><span className="filter-count">{filtered.length} respons</span></div>{!rows.length ? <Blank icon={ClipboardList} title="Belum ada respons yang ditampilkan" text=""/> : <Table className="responses-table"><TableHeader><TableRow><TableHead>Bukti pengiriman</TableHead><TableHead>Waktu kirim</TableHead>{qs.map(q => <TableHead key={q.id}>{q.label}</TableHead>)}<TableHead>Skor</TableHead><TableHead>Status</TableHead><TableHead>Tindakan</TableHead></TableRow></TableHeader><TableBody>{rows.map((r: any) => <TableRow key={r.id} className={r.excluded ? 'excluded-row' : ''}><TableCell><button className="text-link mono" onClick={() => setSelected(r)}>{r.receipt}</button></TableCell><TableCell>{new Date(r.submitted_at).toLocaleString('id-ID')}</TableCell>{qs.map(q => <TableCell key={q.id} className="response-value">{answer(r.answers[q.id]) || 'Tidak diisi'}</TableCell>)}<TableCell>{r.max_score ? `${r.score}/${r.max_score}` : 'Tidak dinilai'}</TableCell><TableCell>{r.excluded ? 'Dikecualikan' : 'Disertakan'}</TableCell><TableCell><button className="icon-button" aria-label="Lihat respons" onClick={() => setSelected(r)}><Eye size={17}/></button></TableCell></TableRow>)}</TableBody></Table>}<div className="table-footer"><span>Halaman {page + 1} dari {Math.max(1, Math.ceil(filtered.length / 25))}</span><div><Action variant="ghost" disabled={page === 0} onClick={() => setPage(p => p - 1)}><ChevronLeft size={17}/> Sebelumnya</Action><Action variant="ghost" disabled={(page + 1) * 25 >= filtered.length} onClick={() => setPage(p => p + 1)}>Berikutnya <ChevronRight size={17}/></Action></div></div></section><Modal open={!!selected} onOpenChange={v => { if (!v)
-    setSelected(null); }} title="Detail respons" description={selected ? 'Bukti ' + selected.receipt : ''} wide>{selected && <div className="stack"><div className="response-meta">{new Date(selected.submitted_at).toLocaleString('id-ID')} · {selected.excluded ? 'Dikecualikan' : 'Disertakan dalam analisis'}</div>{qs.map(q => <div key={q.id} className="individual-answer"><h3><RichLabel question={q}/></h3><p>{answer(selected.answers[q.id]) || 'Tidak diisi'}</p></div>)}{selected.exclusion_reason && <p className="notice">Alasan tinjauan: {selected.exclusion_reason}</p>}<div className="dialog-actions"><Action variant="outline" onClick={() => { setReview(selected); setReason(''); setSelected(null); }}>{selected.excluded ? <RotateCcw size={16}/> : <FilterX size={16}/>} {selected.excluded ? 'Sertakan kembali' : 'Kecualikan dari analisis'}</Action>{user.role === 'admin' && <Action variant="destructive" onClick={() => gate.confirm('Hapus respons ini?', 'Respons dihapus permanen. Gunakan pengecualian untuk analisis.', () => gate.sensitive(async () => { await api('forms/' + id + '/responses/' + selected.id, 'DELETE'); setSelected(null); load(); toast.success('Respons dihapus.'); }))}><Trash2 size={16}/> Hapus</Action>}</div></div>}</Modal><Modal open={!!review} onOpenChange={v => { if (!v)
+    setSelected(null); }} title="Detail respons" description={selected ? 'Bukti ' + selected.receipt : ''} wide>{selected && <div className="stack"><div className="response-meta">{new Date(selected.submitted_at).toLocaleString('id-ID')} Â· {selected.excluded ? 'Dikecualikan' : 'Disertakan dalam analisis'}</div>{qs.map(q => <div key={q.id} className="individual-answer"><h3><RichLabel question={q}/></h3><p>{answer(selected.answers[q.id]) || 'Tidak diisi'}</p></div>)}{selected.exclusion_reason && <p className="notice">Alasan tinjauan: {selected.exclusion_reason}</p>}<div className="dialog-actions"><Action variant="outline" onClick={() => { setReview(selected); setReason(''); setSelected(null); }}>{selected.excluded ? <RotateCcw size={16}/> : <FilterX size={16}/>} {selected.excluded ? 'Sertakan kembali' : 'Kecualikan dari analisis'}</Action>{user.role === 'admin' && <Action variant="destructive" onClick={() => gate.confirm('Hapus respons ini?', 'Respons dihapus permanen. Gunakan pengecualian untuk analisis.', () => gate.sensitive(async () => { await api('forms/' + id + '/responses/' + selected.id, 'DELETE'); setSelected(null); load(); toast.success('Respons dihapus.'); }))}><Trash2 size={16}/> Hapus</Action>}</div></div>}</Modal><Modal open={!!review} onOpenChange={v => { if (!v)
     setReview(null); }} title={review?.excluded ? 'Sertakan kembali respons' : 'Kecualikan respons'}><form className="stack" onSubmit={async (e) => { e.preventDefault(); try {
     await api('forms/' + id + '/responses/' + review.id, 'PUT', { excluded: !review.excluded, reason });
     setReview(null);

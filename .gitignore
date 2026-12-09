@@ -57,6 +57,7 @@ Desktop.ini
 # logs + vite cache
 *.log
 /.vite/
+/.vinext/
 
 # backups
 *.bak

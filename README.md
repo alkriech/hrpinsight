@@ -1,12 +1,14 @@
-# HAFECS Insight
+# HRP Insight
+
+Ringkasan perbaikan terbaru ada di [CHANGELOG-FIXES.md](CHANGELOG-FIXES.md); panduan publikasi ada di [DEPLOY.md](DEPLOY.md).
 
 Untuk menjalankan ZIP di Windows, ikuti [MULAI-WINDOWS.md](MULAI-WINDOWS.md): jalankan `npm run setup:local` setelah instalasi dependency, lalu `npm run dev`. Admin lokal dibuat melalui terminal, dan database lokal terpisah dari situs online.
 
-Aplikasi full stack untuk pengelolaan kegiatan pelatihan, formulir, respons, asesmen, dan laporan HAFECS Research and Publication. Implementasi mengikuti proyek ZIP serta daftar revisi pengguna. Data kegiatan dan respons hanya dapat dimasukkan oleh pengguna aplikasi; data contoh untuk demo lokal dibuat melalui `npm run seed:dummy` dan tidak pernah masuk ke database produksi.
+Aplikasi full stack untuk pengelolaan kegiatan pelatihan, formulir, respons, asesmen, dan laporan Research & Publication. Implementasi mengikuti proyek ZIP serta daftar revisi pengguna. Data kegiatan dan respons hanya dapat dimasukkan oleh pengguna aplikasi; data contoh untuk demo lokal dibuat melalui `npm run seed:dummy` dan tidak pernah masuk ke database produksi.
 
 ## Mulai menggunakan
 
-Buka situs privat dan buat administrator pertama menggunakan nama, username, dan sandi minimal 14 karakter. Tidak ada email pada pembuatan akun maupun login aplikasi. Setelah masuk, tambahkan kegiatan melalui Rekap Kegiatan, lalu buat formulir dari awal atau dari koleksi template. Administrator membuat akun staf melalui Anggota Tim dan menentukan kegiatan yang dapat mereka akses. Akun staf baru wajib mengganti sandi sementara.
+Buka situs privat dan buat administrator pertama menggunakan nama, username, dan sandi minimal 12 karakter. Tidak ada email pada pembuatan akun maupun login aplikasi. Setelah masuk, tambahkan kegiatan melalui Rekap Kegiatan, lalu buat formulir dari awal atau dari koleksi template. Administrator membuat akun staf melalui Anggota Tim dan menentukan kegiatan yang dapat mereka akses. Akun staf baru wajib mengganti sandi sementara.
 
 Kolom rekap mencakup program, status, tanggal, waktu, zona waktu, durasi dalam menit, kategori, jenjang, penyelenggara, metode, lokasi, skema, harga, target peserta, perkiraan pendapatan, tim pelaksana, serta tautan pendaftaran, grup, pertemuan, materi, dan dokumentasi. Unduhan CSV mengikuti hasil pencarian dan filter. Kolom lengkap dapat ditampilkan dari halaman rekap.
 
@@ -22,7 +24,7 @@ Setelah respons pertama, struktur, kunci jawaban, dan konfigurasi pairing terkun
 
 ## Data contoh lokal
 
-Untuk keperluan demo, `npm run seed:dummy` mengisi database **lokal** dengan data contoh deterministik: sekitar 15 kegiatan, 29 formulir, ribuan respons terpasangkan pretest/posttest dan evaluasi, template, kiriman Bantuan & Masukan, serta jejak audit. Perintah ini menghapus dan menyusun ulang data bisnis lokal setiap dijalankan, mempertahankan akun yang ada (`hafecs-admin`, `hafecs-ira`) tanpa membuat akun demo tambahan, dan memberi akses seluruh kegiatan contoh kepada akun ber-role staf. Nama pada detail kegiatan (mis. PIC, moderator) hanyalah teks contoh. Data contoh tidak pernah ditulis ke situs online dan tidak termasuk dalam migrasi produksi. Situs private hanya boleh mengambil data nyata dari pengguna.
+Untuk keperluan demo, `npm run seed:dummy` mengisi database **lokal** dengan data contoh deterministik: sekitar 15 kegiatan, 29 formulir, ribuan respons terpasangkan pretest/posttest dan evaluasi, template, kiriman Bantuan & Masukan, serta jejak audit. Perintah ini menghapus dan menyusun ulang data bisnis lokal setiap dijalankan, mempertahankan akun yang ada (`hrportal-admin`, `hrportal-ira`) tanpa membuat akun demo tambahan, dan memberi akses seluruh kegiatan contoh kepada akun ber-role staf. Nama pada detail kegiatan (mis. PIC, moderator) hanyalah teks contoh. Data contoh tidak pernah ditulis ke situs online dan tidak termasuk dalam migrasi produksi. Situs private hanya boleh mengambil data nyata dari pengguna.
 
 ## Arsitektur
 
@@ -32,7 +34,7 @@ Aplikasi pada dasarnya satu organisasi per deployment. Pemisahan antaranggota me
 
 Aplikasi menggunakan binding `DB` dan `BUCKET` pada `.sites/hosting.json`. Manifest menyimpan identitas Sites, bukan nilai secret. Runtime memerlukan `APP_ORIGIN`, `DATA_KEY`, dan `SETUP_MODE`. `DATA_KEY` berupa 32 byte acak dalam format 64 karakter heksadesimal. Kunci sudah dikonfigurasi sebagai secret pada publikasi privat ini dan tidak disertakan dalam source. Jangan mengganti atau menghilangkan kunci tanpa prosedur re-enkripsi seluruh ciphertext; kunci yang hilang membuat respons tidak dapat dipulihkan. `APP_ORIGIN` harus persis origin yang digunakan pengunjung untuk melindungi mutasi dari permintaan lintas situs.
 
-`SETUP_MODE=owner-private` membatasi bootstrap administrator ke request yang memiliki identitas pemilik dari dispatcher platform. Mode ini sengaja tidak bisa dipakai pada server yang langsung mempercayai header dari Internet. Setelah organisasi dibuat, endpoint setup tidak dapat membuat administrator tambahan. Untuk deployment di luar Sites, integrasikan bootstrap melalui kanal administratif tepercaya serta implementasikan storage dan proxy/auth boundary yang setara. Mengganti `APP_ORIGIN` saja belum memindahkan aplikasi ke hosting Node/Express biasa.
+`SETUP_MODE=code` (hosting sendiri) mewajibkan `SETUP_CODE` minimal 16 karakter untuk membuat administrator pertama; setelah itu ubah ke `disabled`. `SETUP_MODE=owner-private` membatasi bootstrap administrator ke request yang memiliki identitas pemilik dari dispatcher platform. Mode ini sengaja tidak bisa dipakai pada server yang langsung mempercayai header dari Internet. Setelah organisasi dibuat, endpoint setup tidak dapat membuat administrator tambahan. Untuk deployment di luar Sites, integrasikan bootstrap melalui kanal administratif tepercaya serta implementasikan storage dan proxy/auth boundary yang setara. Mengganti `APP_ORIGIN` saja belum memindahkan aplikasi ke hosting Node/Express biasa.
 
 ## Keamanan yang diimplementasikan
 
@@ -44,7 +46,7 @@ Autentikator TOTP bersifat opsional per akun dan dapat diaktifkan melalui Pengat
 
 Jawaban dan token tautan yang perlu ditampilkan ulang dienkripsi dengan AES-256-GCM, nonce acak, dan konteks per record. Token akses peserta juga memiliki hash pencarian. Kode pencocokan dipseudonimkan menggunakan HMAC dan lingkup kegiatan. API peserta tidak mengirim kunci jawaban, bobot, skor individual, response lain, maupun akses dashboard. Laporan analis berisi data agregat dan tidak menyediakan jawaban perorangan.
 
-Mutasi memerlukan Origin yang persis sesuai dan custom request header. Aplikasi tidak membuka CORS lintas origin. Pendekatan ini mengikuti pola [custom headers dan validasi origin OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html). Header `no-store`, `no-referrer`, `nosniff`, HSTS, pembatasan izin perangkat, noindex, dan CSP ditambahkan. CSP masih mengizinkan inline script/style untuk kompatibilitas rendering Vinext dan komponen, tetapi tidak mengizinkan arbitrary external scripts atau object embedding. Rich text disimpan sebagai span terstruktur, dirender lewat React, dan link dibatasi ke HTTP(S), sehingga tidak menggunakan HTML pengguna untuk render peserta.
+Mutasi memerlukan Origin yang persis sesuai dan custom request header. Aplikasi tidak membuka CORS lintas origin. Pendekatan ini mengikuti pola [custom headers dan validasi origin OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html). Header `no-store`, `no-referrer`, `nosniff`, HSTS, pembatasan izin perangkat, noindex, dan CSP ditambahkan. CSP membatasi `default-src`, `script-src`, `style-src`, `connect-src`, `worker-src`, dan `manifest-src` ke origin sendiri, menolak `object-src`, `frame-src`, `child-src`, `base-uri`, dan pembingkaian (`frame-ancestors 'none'`, `X-Frame-Options: DENY`), serta menambahkan `upgrade-insecure-requests` hanya pada koneksi HTTPS. Inline script/style masih diizinkan untuk kompatibilitas rendering Vinext dan komponen, tetapi tidak ada arbitrary external scripts, object embedding, atau framing. Rich text disimpan sebagai span terstruktur, dirender lewat React, dan link dibatasi ke HTTP(S), sehingga tidak menggunakan HTML pengguna untuk render peserta.
 
 Unggahan memeriksa ukuran aktual dan signature format; SVG/HTML tidak diterima. Media disajikan melalui route yang memeriksa sesi dan akses kegiatan atau token formulir aktif. Malware scanning/CDR serta penghapusan metadata EXIF belum tersedia. Ekspor CSV menetralkan awalan formula spreadsheet. Audit mencatat aktivitas relevan tanpa isi jawaban, plaintext token, sandi, atau IP mentah. Audit ini append-only melalui API aplikasi, tetapi bukan log kriptografis antitamper terhadap administrator database.
 

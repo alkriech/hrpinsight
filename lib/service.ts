@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PROGRAMS, STATUSES, FORM_TYPES, cleanQuestions, publicQuestions, validateAnswers, computeScore, normalize, csv, mean, type Question } from './domain';
+import { PROGRAMS, STATUSES, FORM_TYPES, TRAINING_EXPORT_COLUMNS, trainingExportRecord, cleanQuestions, publicQuestions, validateAnswers, computeScore, normalize, csv, csvCell, mean, type Question, type Training } from './domain';
 import { encrypt, decrypt, sha256, keyedHash, randomToken, readJson, requireMutationOrigin, secureResponse, HttpError, fail } from './security';
 import { hashPassword, verifyPassword } from './password';
 export type AppEnv = {
@@ -11,16 +11,57 @@ export type AppEnv = {
     SETUP_CODE?: string;
     TELEGRAM_TOKEN?: string;
     TELEGRAM_CHAT_ID?: string;
+    GEMINI_API_KEY?: string;
+    GROQ_API_KEY?: string;
+    GEMINI_MODEL?: string;
+    GROQ_MODEL?: string;
 };
 const id = () => crypto.randomUUID();
 const now = () => new Date().toISOString();
 const credentials = z.object({ username: z.string().trim().toLowerCase().regex(/^[a-z0-9._-]{3,40}$/, 'Username 3–40 karakter: huruf kecil, angka, titik, garis bawah, hubung.'), password: z.string().min(1).max(128) });
 const WEAK_PASSWORDS = new Set(['password', 'password1', 'password123', 'password1234', 'passw0rd', '12345678', '123456789', '1234567890', '12345678901', '12341234', '12344321', '11111111', '00000000', 'qwerty123', 'qwertyuiop', 'asdfghjk', 'admin123', 'admin1234', 'root1234', 'test1234', 'letmein', 'welcome', 'welcome1', 'iloveyou', 'iloveyou123', 'abc12345', 'monkey123', 'dragon123', 'master123', 'sunshine123', 'princess123', 'football123']);
-const strongPassword = z.string().min(8, 'Sandi minimal 8 karakter.').max(128, 'Sandi maksimal 128 karakter.').refine(p => !WEAK_PASSWORDS.has(p.trim().toLowerCase()), 'Sandi terlalu umum dan mudah ditebak.');
-const assertPassword = (password: unknown, username?: string) => { const p = String(password ?? ''), normalized = p.trim().toLowerCase(); if (username && (normalized === username.toLowerCase() || normalized.endsWith('123') && normalized === username.toLowerCase() + '123'))
+const strongPassword = z.string().min(12, 'Sandi minimal 12 karakter.').max(128, 'Sandi maksimal 128 karakter.').refine(p => !WEAK_PASSWORDS.has(p.trim().toLowerCase()), 'Sandi terlalu umum dan mudah ditebak.');
+const assertPassword = (password: unknown, username?: string, current?: string) => { const p = String(password ?? ''), normalized = p.trim().toLowerCase(); if (current !== undefined && p === current)
+        fail(400, 'Sandi baru tidak boleh sama dengan sandi saat ini.'); if (username && (normalized === username.toLowerCase() || normalized.endsWith('123') && normalized === username.toLowerCase() + '123'))
         fail(400, 'Sandi tidak boleh sama dengan username.'); return strongPassword.parse(password); };
-const trainingInput = z.object({ name: z.string().trim().min(1).max(200), program: z.enum(PROGRAMS), status: z.enum(STATUSES), start_date: z.string().max(10).default(''), end_date: z.string().max(10).default(''), location: z.string().max(300).default(''), facilitator: z.string().max(200).default(''), details: z.record(z.union([z.string().max(4000), z.number().finite()])).default({}), version: z.number().int().optional() });
+const trainingInput = z.object({ name: z.string().trim().min(1).max(200), program: z.enum(PROGRAMS), status: z.enum(STATUSES), start_date: z.string().max(10).default(''), end_date: z.string().max(10).default(''), location: z.string().max(300).default(''), facilitator: z.string().max(200).default(''), details: z.record(z.string(), z.union([z.string().max(4000), z.number().finite()])).default({}), version: z.number().int().optional() });
 const json = (data: unknown, status = 200) => Response.json(data, { status });
+const isHttpUrl = (v: unknown) => { if (typeof v !== 'string' || !v)
+    return false; try {
+    return ['https:', 'http:'].includes(new URL(v).protocol);
+}
+catch {
+    return false;
+} };
+const safeUrl = (v: unknown) => isHttpUrl(v) ? String(v) : '';
+export const clipSearchTerm = (value: string, maxBytes = 48) => { let out = ''; let bytes = 0; for (const char of value) { const size = new TextEncoder().encode(char).length; if (bytes + size > maxBytes) break; out += char; bytes += size; } return out; };
+export const redactPii = (value: unknown) => String(value ?? '')
+    .replace(/https?:\/\/\S+/gi, (url) => '[tautan]' + (url.match(/[.,;:!?]+$/)?.[0] ?? ''))
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]')
+    .replace(/\b(?:\+62|62|0)8[1-9][0-9]{6,11}\b/g, '[telepon]')
+    .replace(/\b\d{16}\b/g, '[nik]')
+    .replace(/\b\+?\d(?:[\s().-]*\d){8,}\b/g, '[telepon]')
+    .replace(/\s+/g, ' ')
+    .trim();
+export function structuredLog(level: 'info' | 'warn' | 'error', event: string, fields: Record<string, unknown> = {}) {
+    let line: string;
+    try {
+        line = JSON.stringify({ ts: new Date().toISOString(), level, event, ...fields }, (_key, value) => typeof value === 'string' ? value.slice(0, 500) : value);
+    }
+    catch {
+        line = JSON.stringify({ ts: new Date().toISOString(), level, event });
+    }
+    if (level === 'error')
+        console.error(line);
+    else if (level === 'warn')
+        console.warn(line);
+    else
+        console.log(line);
+}
+export const REPORT_MAX_RESPONSES = 50000;
+const AGGREGATE_CHUNK = 400;
+const SUMMARY_SAMPLE_LIMIT = 60;
+const cleanOther = (v: any) => typeof v === 'string' && v.startsWith('__other__:') ? 'Lainnya: ' + v.slice(10) : v;
 const safeMember = (m: any) => ({ id: m.id, name: m.name, username: m.username, role: m.role, active: m.active, must_change_password: m.must_change_password, totp_enabled: !!m.totp_cipher });
 export function createService(env: AppEnv) {
     const db = env.DB;
@@ -28,18 +69,77 @@ export function createService(env: AppEnv) {
     const one = async (sql: string, ...args: unknown[]) => stmt(sql, ...args).first();
     const all = async (sql: string, ...args: unknown[]) => (await stmt(sql, ...args).all()).results;
     const run = async (sql: string, ...args: unknown[]) => stmt(sql, ...args).run();
-    const auditStmt = (user: any, action: string, target: string | null = null, detail = '') => stmt('INSERT INTO audit (id,actor_id,actor_name,action,target_id,detail,created_at) VALUES (?,?,?,?,?,?,?)', id(), user?.id ?? null, user?.name ?? 'Peserta', action, target, detail, now());
+    const auditStmt = (user: any, action: string, target: string | null = null, detail = '') => stmt('INSERT INTO audit (id,actor_id,actor_name,action,target_id,detail,created_at) VALUES (?,?,?,?,?,?,?)', id(), user?.id ?? null, user?.name ?? (user ? 'Peserta' : 'Sistem'), action, target, detail, now());
     const log = async (user: any, action: string, target: string | null = null, detail = '') => auditStmt(user, action, target, detail).run();
+    const redactSecrets = (value: unknown) => { let text = String(value ?? ''); for (const secret of [env.GEMINI_API_KEY, env.GROQ_API_KEY, env.TELEGRAM_TOKEN]) if (secret) text = text.split(secret).join('[redacted]'); return text.slice(0, 300); };
+    const structured = (level: 'info' | 'warn' | 'error', event: string, fields: Record<string, unknown> = {}) => { const safe: Record<string, unknown> = {}; for (const [key, value] of Object.entries(fields)) safe[key] = typeof value === 'string' ? redactSecrets(value) : value; structuredLog(level, event, safe); };
+    const purgeSummaryCache = async (trainingId: string, keepKey?: string) => { let deleted = 0; try {
+        let cursor: string | undefined;
+        do {
+            const page: any = await env.BUCKET.list({ prefix: 'summaries/' + trainingId + '/', ...(cursor ? { cursor } : {}) });
+            const keys: string[] = (page?.objects ?? []).map((object: any) => String(object?.key ?? '')).filter((key: string) => key && key !== keepKey);
+            for (const key of keys) {
+                await env.BUCKET.delete(key).catch(() => { });
+                deleted++;
+            }
+            cursor = page?.truncated ? page?.cursor : undefined;
+        } while (cursor);
+    }
+    catch (error) {
+        structured('warn', 'summary.cache_purge_failed', { training_id: trainingId, error: error instanceof Error ? error.message : String(error) });
+    } return deleted; };
+    const purgeOrphanSummaries = async () => { let deleted = 0; try {
+        let cursor: string | undefined;
+        do {
+            const page: any = await env.BUCKET.list({ prefix: 'summaries/', ...(cursor ? { cursor } : {}) });
+            const objects: any[] = page?.objects ?? [];
+            const trainingIds: string[] = [...new Set(objects.map((object: any) => String(object?.key ?? '').split('/')[1]).filter(Boolean))];
+            const known = new Set<string>();
+            for (const trainingId of trainingIds)
+                if (await one('SELECT 1 FROM trainings WHERE id=?', trainingId))
+                    known.add(trainingId);
+            for (const object of objects) {
+                const key = String(object?.key ?? '');
+                const trainingId = key.split('/')[1];
+                if (key && (!trainingId || !known.has(trainingId))) {
+                    await env.BUCKET.delete(key).catch(() => { });
+                    deleted++;
+                }
+            }
+            cursor = page?.truncated ? page?.cursor : undefined;
+        } while (cursor);
+    }
+    catch (error) {
+        structured('warn', 'summary.orphan_purge_failed', { error: error instanceof Error ? error.message : String(error) });
+    } return deleted; };
+    async function maintenance(actor: any = null) {
+        const expired = await all('SELECT DISTINCT f.training_id AS training_id FROM responses r JOIN forms f ON f.id=r.form_id WHERE r.expires_at<=?', now());
+        const responses = await run('DELETE FROM responses WHERE expires_at<=?', now());
+        const sessions = await run('DELETE FROM sessions WHERE expires_at<=?', Date.now());
+        const rateLimits = await run('DELETE FROM rate_limits WHERE expires_at<=?', Math.floor(Date.now() / 1000));
+        let summaryCaches = 0;
+        for (const row of expired)
+            summaryCaches += await purgeSummaryCache(row.training_id);
+        summaryCaches += await purgeOrphanSummaries();
+        const result = { responses: Number(responses.meta.changes ?? 0), sessions: Number(sessions.meta.changes ?? 0), rate_limits: Number(rateLimits.meta.changes ?? 0), summary_caches: summaryCaches };
+        await log(actor, 'privacy.purge', 'hrportal', `${result.responses} respons, ${result.sessions} sesi, ${result.rate_limits} pembatas, ${result.summary_caches} cache ringkasan`);
+        return result;
+    }
     const notifyTelegram = async (category: string, author: string, text: string) => { try { const token = env.TELEGRAM_TOKEN, chatId = env.TELEGRAM_CHAT_ID; if (!token || !chatId)
-        return; const label = category === 'bug' ? 'Laporan error/bug 🐛' : 'Saran pengembangan 💡'; try { const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: '🔔 ' + label + '\n\nDari: ' + author + '\n\n' + text.slice(0, 500) }) }); if (!res.ok) console.error('HAFECS Telegram status', res.status, await res.text().catch(() => '')); }
-    catch (e) { console.error('HAFECS Telegram kirim gagal:', e instanceof Error ? e.message : String(e)); } }
+        return; const label = category === 'bug' ? 'Laporan error/bug 🐛' : 'Saran pengembangan 💡'; try { const res = await fetch('https://api.telegram.org/bot' + token + '/sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: chatId, text: '🔔 ' + label + '\n\nDari: ' + author + '\n\n' + text.slice(0, 500) }) }); if (!res.ok) console.error('HRP Insight Telegram status', res.status, await res.text().catch(() => '')); }
+    catch (e) { console.error('HRP Insight Telegram kirim gagal:', e instanceof Error ? e.message : String(e)); } }
     catch { } };
     async function rate(key: string, limit: number, seconds = 600) { const time = Math.floor(Date.now() / 1000); const bucket = Math.floor(time / seconds); const k = await keyedHash(env.DATA_KEY, 'rate:' + key + ':' + bucket); const row = await one('INSERT INTO rate_limits (key,count,expires_at) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 RETURNING count', k, time + seconds); if (row.count > limit)
         fail(429, 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.'); }
     async function rateCheck(key: string, limit: number, seconds = 600) { const time = Math.floor(Date.now() / 1000); const bucket = Math.floor(time / seconds); const k = await keyedHash(env.DATA_KEY, 'rate:' + key + ':' + bucket); const row = await one('SELECT count FROM rate_limits WHERE key=?', k); if ((row?.count ?? 0) >= limit)
         fail(429, 'Terlalu banyak percobaan. Tunggu beberapa menit.'); }
     async function rateBump(key: string, seconds = 600) { const time = Math.floor(Date.now() / 1000); const bucket = Math.floor(time / seconds); const k = await keyedHash(env.DATA_KEY, 'rate:' + key + ':' + bucket); await one('INSERT INTO rate_limits (key,count,expires_at) VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1 RETURNING count', k, time + seconds); }
-    async function getSession(request: Request) { const token = request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-hafecs_session=([a-f0-9]{64})(?:;|$)/)?.[1]; if (!token)
+    async function housekeeping() { try {
+        await run('DELETE FROM rate_limits WHERE expires_at<=?', Math.floor(Date.now() / 1000));
+        await run('DELETE FROM sessions WHERE expires_at<=?', Date.now());
+    }
+    catch { } }
+    async function getSession(request: Request) { const token = request.headers.get('cookie')?.match(/(?:^|;\s*)__Host-hrportal_session=([a-f0-9]{64})(?:;|$)/)?.[1]; if (!token)
         return null; const hash = await sha256(token); const t = Date.now(); const session = await one('SELECT s.hash,s.reauth_at,s.expires_at,s.last_seen,m.* FROM sessions s JOIN members m ON m.id=s.member_id WHERE s.hash=? AND s.expires_at>? AND s.last_seen>? AND m.active=1', hash, t, t - 60 * 60 * 1000); if (!session)
         return null; if (session.last_seen < t - 60000)
         await run('UPDATE sessions SET last_seen=? WHERE hash=?', t, hash); return session; }
@@ -61,36 +161,492 @@ export function createService(env: AppEnv) {
     async function newForm(u: any, trainingId: string, b: any, source?: any) { await trainingAccess(u, trainingId); const title = z.string().trim().min(1).max(200).parse(b.title); const type = z.enum(FORM_TYPES.map(x => x[0]) as [
         string,
         ...string[]
-    ]).parse(b.type); const questions = cleanQuestions(source?.questions ?? b.questions ?? []); const fid = id(), token = randomToken(), time = now(); await db.batch([stmt('INSERT INTO forms (id,training_id,title,type,description,questions_json,share_hash,share_cipher,pair_question_id,version,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', fid, trainingId, title, type, source?.description ?? '', JSON.stringify(questions), await sha256(token), await encrypt(env.DATA_KEY, token, 'share:' + fid), source?.pair_question_id ?? null, source?.version ? source.version + 1 : 1, u.id, time, time), auditStmt(u, 'form.create', fid)]); return { id: fid }; }
+    ]).parse(b.type); const questions = cleanQuestions(source?.questions ?? b.questions ?? []); const fid = id(), token = randomToken(), time = now(); await db.batch([stmt('INSERT INTO forms (id,training_id,title,type,description,questions_json,share_hash,share_cipher,pair_question_id,version,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)', fid, trainingId, title, type, source?.description ?? '', JSON.stringify(questions), await sha256(token), await encrypt(env.DATA_KEY, token, 'share:' + fid), source?.pair_question_id ?? null, source?.training_id && source?.version ? source.version + 1 : 1, u.id, time, time), auditStmt(u, 'form.create', fid)]); return { id: fid }; }
     async function publicForm(request: Request, formId: string) { const token = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? ''; if (!/^[a-f0-9]{64}$/.test(token))
-        fail(404, 'Tautan formulir tidak berlaku.'); const f = await one('SELECT f.*,t.name AS training_name,t.banner AS training_banner FROM forms f JOIN trainings t ON t.id=f.training_id WHERE f.id=? AND f.share_hash=?', formId, await sha256(token)); if (!f || f.status !== 'published' || (f.expires_at && f.expires_at <= now()))
+        fail(404, 'Tautan formulir tidak berlaku.'); const f = await one('SELECT f.*,t.name AS training_name,t.banner AS training_banner FROM forms f JOIN trainings t ON t.id=f.training_id WHERE f.id=? AND f.share_hash=? AND t.archived=0', formId, await sha256(token)); if (!f || f.status !== 'published' || (f.expires_at && f.expires_at <= now()))
         fail(404, 'Formulir belum dibuka, ditutup, atau tautan tidak berlaku.'); return f; }
     async function rawResponses(f: any) { const rows = await all('SELECT * FROM responses WHERE form_id=? AND expires_at>? ORDER BY submitted_at DESC LIMIT 5001', f.id, now()); if (rows.length > 5000)
         fail(422, 'Formulir melebihi 5.000 respons. Hubungi admin untuk ekspor database.'); return Promise.all(rows.map(async (r: any) => ({ id: r.id, participant_key: r.participant_key, pairing_basis: r.pairing_basis, score: r.score, max_score: r.max_score, submitted_at: r.submitted_at, excluded: r.excluded, exclusion_reason: r.exclusion_reason, receipt: r.receipt, answers: await decrypt(env.DATA_KEY, r.answers_cipher, 'answers:' + r.id) }))); }
-    async function report(u: any, trainingId: string, preId?: string | null, postId?: string | null) {
+    async function aggregateForm(f: any) {
+        const qs: Question[] = JSON.parse(f.questions_json);
+        const stats = qs.filter(q => !['section', 'pagebreak'].includes(q.type)).map(q => ({
+            q,
+            opts: (q.type === 'yes_no' ? ['Ya', 'Tidak'] : q.type === 'likert' ? Array.from({ length: q.scale }, (_, i) => String(i + 1)) : q.options) as string[],
+            counts: new Map<string, number>(),
+            answered: 0,
+            sum: 0,
+            other: 0,
+            samples: [] as string[],
+            sampleTotal: 0
+        }));
+        const identityQuestion = (label: string) => /(nama lengkap|nama peserta|nama anda|nama responden|e-?mail|surel|alamat|telepon|telp|whatsapp|nik|nim|nip|ktp|kontak)/i.test(label) || /^(nama|hp|wa)(\s*[:\-]|\s*$)/i.test(label.trim());
+        const pairs: any[] = [];
+        let n = 0, excluded = 0, scoreSum = 0, scoreCount = 0, scanned = 0, cursor = '';
+        while (true) {
+            const rows = await all('SELECT id,participant_key,pairing_basis,score,max_score,excluded,answers_cipher FROM responses WHERE form_id=? AND expires_at>? AND participant_key>? ORDER BY participant_key LIMIT ?', f.id, now(), cursor, AGGREGATE_CHUNK);
+            if (!rows.length)
+                break;
+            scanned += rows.length;
+            if (scanned > REPORT_MAX_RESPONSES)
+                fail(422, 'Formulir melebihi 50.000 respons. Gunakan ekspor basis data untuk analisis lanjutan.');
+            cursor = rows[rows.length - 1].participant_key;
+            const decrypted = await Promise.all(rows.map(async (r: any) => ({ r, answers: await decrypt(env.DATA_KEY, r.answers_cipher, 'answers:' + r.id) })));
+            for (const { r, answers } of decrypted) {
+                if (r.excluded) {
+                    excluded++;
+                    continue;
+                }
+                n++;
+                if (r.max_score > 0) {
+                    scoreSum += r.score / r.max_score * 100;
+                    scoreCount++;
+                    if (r.pairing_basis === 'field')
+                        pairs.push({ participant_key: r.participant_key, score: r.score, max_score: r.max_score });
+                }
+                for (const s of stats) {
+                    const value: any = answers[s.q.id];
+                    if (value === undefined || value === '' || (Array.isArray(value) && value.length === 0))
+                        continue;
+                    s.answered++;
+                    if (s.q.type === 'likert' || s.q.type === 'number')
+                        s.sum += Number(value);
+                    let hasOther = false;
+                    for (const item of Array.isArray(value) ? value : [value]) {
+                        const text = String(item);
+                        if (text.startsWith('__other__:')) {
+                            hasOther = true;
+                            continue;
+                        }
+                        if (s.opts.includes(text))
+                            s.counts.set(text, (s.counts.get(text) ?? 0) + 1);
+                    }
+                    if (hasOther)
+                        s.other++;
+                    if ((s.q.type === 'short_text' || s.q.type === 'long_text') && !identityQuestion(s.q.label)) {
+                        const clean = redactPii(cleanTextAnswer(value));
+                        if (clean && clean.length > 1) {
+                            s.sampleTotal++;
+                            if (s.samples.length < SUMMARY_SAMPLE_LIMIT)
+                                s.samples.push(clean);
+                        }
+                    }
+                }
+            }
+        }
+        const questions = stats.map(s => {
+            const distribution = s.opts.map(option => ({ option, count: s.counts.get(option) ?? 0 }));
+            if (s.other)
+                distribution.push({ option: 'Lainnya', count: s.other });
+            return { id: s.q.id, label: s.q.label, type: s.q.type, answered: s.answered, missing: n - s.answered, mean: ['likert', 'number'].includes(s.q.type) ? (s.answered ? Math.round(s.sum / s.answered * 100) / 100 : null) : null, distribution };
+        });
+        const samples = new Map<string, { answers: string[]; total: number }>();
+        for (const s of stats)
+            samples.set(s.q.id, { answers: s.samples, total: s.sampleTotal });
+        return { questions, samples, pairs, n, excluded, score_mean: scoreCount ? Math.round(scoreSum / scoreCount * 100) / 100 : null };
+    }
+    async function computeReport(u: any, trainingId: string, preId?: string | null, postId?: string | null) {
         const t = await trainingAccess(u, trainingId);
         const fs = await all('SELECT * FROM forms WHERE training_id=? ORDER BY created_at', t.id);
-        const results = [];
+        const results: any[] = [];
         for (const f of fs) {
-            const allRows = await rawResponses(f);
-            const rows = allRows.filter((r: any) => !r.excluded);
-            const qs: Question[] = JSON.parse(f.questions_json);
-            const stats = qs.filter(q => !['section', 'pagebreak'].includes(q.type)).map(q => { const values = rows.map((r: any) => r.answers[q.id]).filter((v: any) => v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0)); const opts = q.type === 'yes_no' ? ['Ya', 'Tidak'] : q.type === 'likert' ? Array.from({ length: q.scale }, (_, i) => String(i + 1)) : q.options; const distribution = opts.map(option => ({ option, count: values.filter((v: any) => Array.isArray(v) ? v.includes(option) : String(v) === option).length })); const otherCount = values.filter((v: any) => (Array.isArray(v) ? v : [v]).some((s: any) => String(s).startsWith('__other__:'))).length; if (otherCount)
-                distribution.push({ option: 'Lainnya', count: otherCount }); return { id: q.id, label: q.label, type: q.type, answered: values.length, missing: rows.length - values.length, mean: ['likert', 'number'].includes(q.type) ? mean(values.map(Number)) : null, distribution }; });
-            results.push({ id: f.id, title: f.title, type: f.type, version: f.version, questions: stats, n: rows.length, excluded: allRows.length - rows.length, score_mean: mean(rows.filter((r: any) => r.max_score > 0).map((r: any) => r.score / r.max_score * 100)), rows });
+            const agg = await aggregateForm(f);
+            results.push({ id: f.id, title: f.title, type: f.type, version: f.version, questions: agg.questions, n: agg.n, excluded: agg.excluded, score_mean: agg.score_mean, pairs: agg.pairs, samples: agg.samples });
         }
         const pre = results.find(f => f.id === preId) ?? results.find(f => f.type === 'pretest');
         const post = results.find(f => f.id === postId) ?? results.find(f => f.type === 'posttest');
         const matches: any[] = [];
         if (pre && post) {
-            const a = new Map(pre.rows.filter((r: any) => r.pairing_basis === 'field' && r.max_score > 0).map((r: any) => [r.participant_key, r]));
-            for (const r of post.rows.filter((r: any) => r.pairing_basis === 'field' && r.max_score > 0)) {
+            const a = new Map(pre.pairs.map((r: any) => [r.participant_key, r]));
+            for (const r of post.pairs) {
                 const p: any = a.get(r.participant_key);
                 if (p)
                     matches.push({ pre: p.score / p.max_score * 100, post: r.score / r.max_score * 100 });
             }
         }
-        return { training: { ...t, banner: !!t.banner, details: JSON.parse(t.details_json) }, forms: results.map(({ rows, ...f }) => f), pairing: { pre_id: pre?.id ?? null, post_id: post?.id ?? null, n: matches.length, pre_mean: mean(matches.map(x => x.pre)), post_mean: mean(matches.map(x => x.post)), gain: mean(matches.map(x => x.post - x.pre)), unmatched_pre: (pre?.rows.length ?? 0) - matches.length, unmatched_post: (post?.rows.length ?? 0) - matches.length }, generated_at: now() };
+        return {
+            report: { training: { ...t, banner: !!t.banner, details: JSON.parse(t.details_json) }, forms: results.map(({ pairs, samples, ...f }) => f), pairing: { pre_id: pre?.id ?? null, post_id: post?.id ?? null, n: matches.length, pre_mean: mean(matches.map(x => x.pre)), post_mean: mean(matches.map(x => x.post)), gain: mean(matches.map(x => x.post - x.pre)), unmatched_pre: (pre?.n ?? 0) - matches.length, unmatched_post: (post?.n ?? 0) - matches.length }, generated_at: now() },
+            samples: new Map(results.map(f => [f.id, f.samples]))
+        };
+    }
+    async function report(u: any, trainingId: string, preId?: string | null, postId?: string | null) {
+        return (await computeReport(u, trainingId, preId, postId)).report;
+    }
+
+    function pct(n: number, total: number) { return total ? Math.round(n / total * 1000) / 10 : 0; }
+    function cleanTextAnswer(v: any) { const s = String(v ?? '').replace(/\s+/g, ' ').trim(); return s.length > 400 ? s.slice(0, 397) + '...' : s; }
+    function safeQuote(s: any) { return redactPii(s).slice(0, 220); }
+
+    async function summaryPayload(u: any, trainingId: string, preId?: string | null, postId?: string | null) {
+        const { report: r, samples } = await computeReport(u, trainingId, preId, postId);
+        const d = r.training.details ?? {};
+        const forms: any[] = [];
+        for (const f of r.forms) {
+            const formSamples = samples.get(f.id);
+            const questions = f.questions.map((q: any) => {
+                const base: any = { id: q.id, label: q.label, type: q.type, answered: q.answered, missing: q.missing, mean: q.mean, distribution: (q.distribution || []).map((d2: any) => ({ option: d2.option, count: d2.count, percent: pct(d2.count, q.answered) })) };
+                if (q.type === 'short_text' || q.type === 'long_text') {
+                    const sample = formSamples?.get(q.id);
+                    base.sample_answers = sample?.answers ?? [];
+                    base.sample_total = sample?.total ?? 0;
+                    base.sample_truncated = (sample?.total ?? 0) > SUMMARY_SAMPLE_LIMIT;
+                }
+                return base;
+            });
+            forms.push({ id: f.id, title: f.title, type: f.type, version: f.version, n: f.n, excluded: f.excluded, score_mean: f.score_mean, questions });
+        }
+        const totalResponses = r.forms.reduce((s, f) => s + f.n, 0);
+        const totalExcluded = r.forms.reduce((s, f) => s + (f.excluded || 0), 0);
+        return {
+            generated_at: r.generated_at,
+            training: { name: r.training.name, program: r.training.program, status: r.training.status, start_date: r.training.start_date, end_date: r.training.end_date, location: r.training.location, facilitator: r.training.facilitator, details: { organizer: d.organizer ?? '', category: d.category ?? '', grade_level: d.grade_level ?? '', method: d.method ?? '', participant_count: d.participant_count ?? '', description: d.description ?? '' } },
+            metrics: { form_count: r.forms.length, total_responses: totalResponses, total_excluded: totalExcluded },
+            pairing: r.pairing,
+            forms
+        };
+    }
+
+    function extractJson(text: string) {
+        const t = String(text || '').trim();
+        const fenced = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
+        const raw = fenced ? fenced[1] : t;
+        const start = raw.indexOf('{'); const end = raw.lastIndexOf('}');
+        if (start === -1 || end === -1) throw new Error('bad_json');
+        return JSON.parse(raw.slice(start, end + 1));
+    }
+
+    function normalizeSummary(out: any, payload: any) {
+        const limit = (s: any, n: number) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+        const bullets = (v: any, n: number) => Array.isArray(v) ? v.map((x: any) => limit(x, 280)).filter(Boolean).slice(0, n) : [];
+        const tq = Array.isArray(out?.text_questions) ? out.text_questions : [];
+        const byId = new Map<string, any>();
+        for (const form of payload.forms) for (const q of form.questions) byId.set(q.id, q);
+        const text_questions = tq.map((item: any) => {
+            const q = byId.get(String(item?.question_id || ''));
+            const answered = Number(q?.answered || 0);
+            const themes = Array.isArray(item?.themes) ? item.themes.map((th: any) => {
+                const count = Math.max(0, Math.min(answered || 9999, Math.round(Number(th?.count || 0))));
+                const percent = answered ? pct(count, answered) : Math.max(0, Math.min(100, Number(th?.percent || 0)));
+                return { name: limit(th?.name, 80), count, percent, representative_quote: safeQuote(limit(th?.representative_quote, 220)), note: limit(th?.note, 160) };
+            }).filter((th: any) => th.name).slice(0, 6) : [];
+            return { question_id: String(item?.question_id || ''), question_label: limit(item?.question_label || q?.label || '', 200), answered, themes };
+        }).filter((x: any) => x.question_id && byId.has(x.question_id));
+        return { executive_summary: bullets(out?.executive_summary, 5), key_findings: bullets(out?.key_findings, 8), recommendations: bullets(out?.recommendations, 8), method_notes: bullets(out?.method_notes, 6), text_questions };
+    }
+
+    function summaryPrompt(payload: any) {
+        const safe = { ...payload, training: { ...payload.training, name: redactPii(payload.training?.name), location: redactPii(payload.training?.location), facilitator: redactPii(payload.training?.facilitator), details: { ...(payload.training?.details ?? {}), organizer: redactPii(payload.training?.details?.organizer), description: redactPii(payload.training?.details?.description) } } };
+        return [
+            'Anda adalah analis evaluasi program pelatihan untuk tim Research & Publication (HRP/HAFECS).',
+            'Tugas: buat ringkasan laporan analisis kegiatan berdasarkan DATA JSON yang diberikan. Jangan mengarang angka. Gunakan hanya data yang ada.',
+            '',
+            'ATURAN BAHASA & GAYA:',
+            '- Bahasa Indonesia baku, formal, netral, sudut pandang orang ketiga ("peserta").',
+            '- Kalimat aktif/pasif netral, tanpa opini subjektif/promosi.',
+            '- Angka desimal pakai koma dan satu angka di belakang koma (contoh 57,8%). Persentase boleh disertai jumlah orang bila bisa dihitung dari data.',
+            '- Kata penghubung yang dianjurkan: "diikuti", "didominasi", "paling tinggi/paling rendah", "Hal ini menunjukkan bahwa...".',
+            '- Jangan mengulang semua data; sebut 2-3 nilai tertinggi/terendah lalu 1 kalimat interpretasi ringan.',
+            '',
+            'STRUKTUR YANG HARUS DIIKUTI (isi field JSON):',
+            '- executive_summary: tepat 5 butir ringkasan eksekutif (temuan kunci) berbasis angka yang ada.',
+            '- key_findings: 4-8 butir temuan utama berbasis angka (demografi/kondisi awal/hasil/kebutuhan sesuai data yang tersedia).',
+            '- text_questions: untuk SETIAP pertanyaan bertipe short_text/long_text yang punya sample_answers, kelompokkan jawaban menjadi tema kuantitatif.',
+            '  Untuk tiap tema: name (nama tema singkat), count (jumlah jawaban yang masuk tema, integer), percent (persentase dari answered, 1 desimal), representative_quote (1 kutipan jawaban paling membantu evaluator: spesifik/ada alasan/bisa ditindaklanjuti; anonim; JANGAN sertakan nama/kontak/identitas), note (1 kalimat interpretasi singkat).',
+            '  - Total count seluruh tema pada satu pertanyaan harus <= answered. Jika ada jawaban lain-lain, buat tema "Lainnya".',
+            '  - Pilih kutipan yang paling membantu evaluator, bukan jawaban umum seperti "sudah bagus". Kutipan harus diambil/diringkas dekat dari sample_answers.',
+            '  - Jika sample_answers kosong, kembalikan themes kosong.',
+            '- recommendations: 3-6 butir. RUMUS: "tindakan + (bukti data dalam kurung)".',
+            '- method_notes: 2-4 catatan metode/keterbatasan data (mis. n, jawaban ganda bila total distribusi > answered, data kosong/bermasalah dicatat apa adanya).',
+            '',
+            'Keluarkan HANYA JSON valid dengan bentuk:',
+            '{"executive_summary":["..."],"key_findings":["..."],"text_questions":[{"question_id":"...","question_label":"...","themes":[{"name":"...","count":0,"percent":0.0,"representative_quote":"...","note":"..."}]}],"recommendations":["..."],"method_notes":["..."]}',
+            '',
+            'DATA:',
+            JSON.stringify(safe)
+        ].join('\n');
+    }
+
+    async function callGemini(prompt: string) {
+        const key = env.GEMINI_API_KEY;
+        if (!key) return { ok: false, reason: 'missing', detail: 'GEMINI_API_KEY belum diatur.' };
+        const model = env.GEMINI_MODEL || 'gemini-flash-latest';
+        const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent';
+        let res: Response;
+        try {
+            res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { temperature: 0.2, responseMimeType: 'application/json' } }) });
+        } catch (e) {
+            return { ok: false, reason: 'network', detail: 'Gagal menghubungi layanan AI (Gemini).' };
+        }
+        if (res.status === 429 || res.status === 503) return { ok: false, reason: 'limit', detail: 'Batas/layanan Gemini sedang sibuk (' + res.status + ').' };
+        if (!res.ok) {
+            const body: any = await res.json().catch(() => null);
+            const msg = String(body?.error?.message || '').slice(0, 180);
+            return { ok: false, reason: 'error', detail: 'Gemini error ' + res.status + (msg ? ': ' + msg : '.') };
+        }
+        const data: any = await res.json().catch(() => null);
+        const text = (data?.candidates?.[0]?.content?.parts || []).map((p: any) => p.text || '').join('').trim();
+        if (!text) {
+            const finish = String(data?.candidates?.[0]?.finishReason || '');
+            return { ok: false, reason: 'empty', detail: 'Gemini tidak mengembalikan teks' + (finish ? ' (' + finish + ')' : '') + '.' };
+        }
+        return { ok: true, text, provider: 'utama' };
+    }
+
+    async function callGroq(prompt: string) {
+        const key = env.GROQ_API_KEY;
+        if (!key) return { ok: false, reason: 'missing', detail: 'GROQ_API_KEY belum diatur.' };
+        const model = env.GROQ_MODEL || 'openai/gpt-oss-120b';
+        let res: Response;
+        try {
+            res = await fetch('https://api.groq.com/openai/v1/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key }, body: JSON.stringify({ model, temperature: 0.2, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: 'Keluarkan hanya JSON valid.' }, { role: 'user', content: prompt }] }) });
+        } catch (e) {
+            return { ok: false, reason: 'network', detail: 'Gagal menghubungi layanan AI (Groq).' };
+        }
+        if (res.status === 429) return { ok: false, reason: 'limit', detail: 'Batas pemakaian Groq tercapai (429).' };
+        if (!res.ok) {
+            const body: any = await res.json().catch(() => null);
+            const msg = String(body?.error?.message || body?.error || '').slice(0, 180);
+            return { ok: false, reason: 'error', detail: 'Groq error ' + res.status + (msg ? ': ' + msg : '.') };
+        }
+        const data: any = await res.json().catch(() => null);
+        const text = String(data?.choices?.[0]?.message?.content || '').trim();
+        if (!text) return { ok: false, reason: 'empty', detail: 'Groq tidak mengembalikan teks.' };
+        return { ok: true, text, provider: 'cadangan' };
+    }
+
+    async function generateSummary(u: any, trainingId: string, preId?: string | null, postId?: string | null, force = false) {
+        const payload = await summaryPayload(u, trainingId, preId, postId);
+        const fingerprint = await sha256(JSON.stringify({ t: payload.training, m: payload.metrics, p: payload.pairing, f: payload.forms.map((f: any) => ({ id: f.id, n: f.n, q: f.questions.map((q: any) => ({ id: q.id, a: q.answered, d: q.distribution, m: q.mean, s: q.sample_total })) })) }));
+        const cacheKey = 'summaries/' + trainingId + '/' + fingerprint + '.json';
+        if (!force) {
+            const cached = await env.BUCKET.get(cacheKey);
+            if (cached) { const body: any = await cached.json(); body.cached = true; return body; }
+        }
+        const prompt = summaryPrompt(payload);
+        let result: any = await callGemini(prompt);
+        let notice = '';
+        let usedFallback = false;
+        if (!result.ok) {
+            const second = await callGroq(prompt);
+            if (second.ok) { result = second; usedFallback = true; notice = 'Penyedia ringkasan utama sedang tidak tersedia. Ringkasan tetap dibuat dengan cara cadangan, sehingga hasilnya mungkin sedikit berbeda.'; }
+            else {
+                const ref = crypto.randomUUID().slice(0, 8);
+                structured('error', 'summary.provider_failed', { ref, training_id: trainingId, gemini: result.reason, gemini_detail: result.detail, groq: second.reason, groq_detail: second.detail });
+                if (result.reason === 'missing' && second.reason === 'missing') fail(503, 'Ringkasan otomatis belum dapat digunakan karena layanan AI belum dikonfigurasi. Hubungi pengelola sistem.');
+                fail(503, 'Ringkasan otomatis belum bisa dibuat saat ini. Silakan coba lagi atau hubungi pengelola. Kode: ' + ref);
+            }
+        }
+        let parsed: any;
+        try { parsed = extractJson(result.text); } catch (e) {
+            const ref = crypto.randomUUID().slice(0, 8);
+            structured('error', 'summary.parse_failed', { ref, training_id: trainingId, provider: result.provider, chars: String(result.text || '').length });
+            fail(502, 'Ringkasan otomatis belum bisa dibuat karena respons AI tidak dapat dibaca. Silakan coba lagi. Kode: ' + ref);
+        }
+        const summary = normalizeSummary(parsed, payload);
+        const out = { ok: true, cached: false, fallback: usedFallback, notice, provider_label: usedFallback ? 'cadangan' : 'utama', generated_at: now(), source_generated_at: payload.generated_at, fingerprint, training: payload.training, metrics: payload.metrics, pairing: payload.pairing, forms: payload.forms.map((f: any) => ({ id: f.id, title: f.title, type: f.type, n: f.n, excluded: f.excluded, score_mean: f.score_mean, questions: f.questions.map((q: any) => ({ id: q.id, label: q.label, type: q.type, answered: q.answered, missing: q.missing, mean: q.mean, distribution: q.distribution })) })), summary };
+        await env.BUCKET.put(cacheKey, JSON.stringify(out), { httpMetadata: { contentType: 'application/json' } });
+        await purgeSummaryCache(trainingId, cacheKey);
+        await log(u, 'report.summary', trainingId, usedFallback ? 'fallback' : 'primary');
+        return out;
+    }
+    type TrainingWhere = { sql: string; params: unknown[] };
+    function accessClause(u: any): TrainingWhere {
+        if (u.role === 'admin')
+            return { sql: '', params: [] };
+        return { sql: '(t.created_by=? OR EXISTS (SELECT 1 FROM training_members tm WHERE tm.training_id=t.id AND tm.member_id=?))', params: [u.id, u.id] };
+    }
+    const escapeLike = (value: string) => value.replace(/[\\%_]/g, '\\$&');
+    const TRAINING_SORTS: Record<string, string> = {
+        start_date: 't.start_date', end_date: 't.end_date', name: 't.name', program: 't.program', status: 't.status', location: 't.location', facilitator: 't.facilitator', creator: 'm.name', form_count: 'form_count', response_count: 'response_count',
+        'details.category': "json_extract(t.details_json,'$.category')", 'details.grade_level': "json_extract(t.details_json,'$.grade_level')", 'details.organizer': "json_extract(t.details_json,'$.organizer')", 'details.method': "json_extract(t.details_json,'$.method')", 'details.scheme': "json_extract(t.details_json,'$.scheme')", 'details.participant_count': "CAST(json_extract(t.details_json,'$.participant_count') AS REAL)", 'details.price': "CAST(json_extract(t.details_json,'$.price') AS REAL)", 'details.duration': "CAST(json_extract(t.details_json,'$.duration') AS REAL)", 'details.start_time': "json_extract(t.details_json,'$.start_time')", 'details.end_time': "json_extract(t.details_json,'$.end_time')", 'details.timezone': "json_extract(t.details_json,'$.timezone')", 'details.pic': "json_extract(t.details_json,'$.pic')", 'details.co_trainer': "json_extract(t.details_json,'$.co_trainer')", 'details.description': "json_extract(t.details_json,'$.description')", 'details.documentation_url': "json_extract(t.details_json,'$.documentation_url')"
+    };
+    function trainingOrder(url: URL) {
+        const expression = TRAINING_SORTS[url.searchParams.get('sort') ?? ''] ?? 't.start_date';
+        const direction = url.searchParams.get('dir') === 'asc' ? 'ASC' : 'DESC';
+        return `${expression} ${direction}, t.id ${direction}`;
+    }
+    function trainingWhere(u: any, url: URL): TrainingWhere {
+        const conditions: string[] = [], params: unknown[] = [];
+        const access = accessClause(u);
+        if (access.sql) {
+            conditions.push(access.sql);
+            params.push(...access.params);
+        }
+        const archived = url.searchParams.get('archived');
+        if (archived === 'only')
+            conditions.push('t.archived=1');
+        else if (archived !== 'all')
+            conditions.push('t.archived=0');
+        const year = url.searchParams.get('year') ?? '';
+        if (/^\d{4}$/.test(year)) {
+            conditions.push('t.start_date>=? AND t.start_date<?');
+            params.push(year + '-01-01', String(Number(year) + 1) + '-01-01');
+        }
+        const from = url.searchParams.get('from') ?? '', to = url.searchParams.get('to') ?? '';
+        if (/^\d{4}-\d{2}-\d{2}$/.test(from)) {
+            conditions.push('t.start_date>=?');
+            params.push(from);
+        }
+        if (/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+            conditions.push('t.start_date<=?');
+            params.push(to);
+        }
+        const status = url.searchParams.get('status') ?? '', program = url.searchParams.get('program') ?? '', creator = url.searchParams.get('creator') ?? '';
+        if ((STATUSES as readonly string[]).includes(status)) {
+            conditions.push('t.status=?');
+            params.push(status);
+        }
+        if ((PROGRAMS as readonly string[]).includes(program)) {
+            conditions.push('t.program=?');
+            params.push(program);
+        }
+        if (creator) {
+            conditions.push('t.created_by=?');
+            params.push(creator.slice(0, 80));
+        }
+        const q = clipSearchTerm((url.searchParams.get('q') ?? '').trim());
+        if (q) {
+            const pattern = clipSearchTerm(escapeLike(q), 47);
+            const like = '%' + (pattern.endsWith('\\') ? pattern.slice(0, -1) : pattern) + '%';
+            conditions.push("(t.name LIKE ? ESCAPE '\\' OR t.location LIKE ? ESCAPE '\\' OR t.facilitator LIKE ? ESCAPE '\\' OR t.program LIKE ? ESCAPE '\\' OR t.details_json LIKE ? ESCAPE '\\' OR m.name LIKE ? ESCAPE '\\' OR m.username LIKE ? ESCAPE '\\')");
+            params.push(like, like, like, like, like, like, like);
+        }
+        return { sql: conditions.length ? 'WHERE ' + conditions.join(' AND ') : '', params };
+    }
+    const TRAINING_FROM = 'FROM trainings t LEFT JOIN members m ON m.id=t.created_by';
+    const TRAINING_COLUMNS = `t.*,m.name AS creator_name,m.username AS creator_username,(SELECT COUNT(*) FROM forms f WHERE f.training_id=t.id) AS form_count,(SELECT COUNT(*) FROM responses r JOIN forms f ON f.id=r.form_id WHERE f.training_id=t.id AND r.expires_at>?) AS response_count`;
+    function trainingRow(t: any) { return { ...t, details: JSON.parse(t.details_json ?? '{}'), details_json: undefined, banner: !!t.banner, archived: !!t.archived, creator_name: t.creator_name ?? '', creator_username: t.creator_username ?? '', form_count: Number(t.form_count ?? 0), response_count: Number(t.response_count ?? 0) }; }
+    async function trainingList(u: any, url: URL) {
+        const where = trainingWhere(u, url);
+        const page = Math.max(1, Math.min(1000000, Number(url.searchParams.get('page')) || 1));
+        const requested = Number(url.searchParams.get('page_size')) || 50;
+        const pageSize = [25, 50, 100].includes(requested) ? requested : 50;
+        const [count, rows] = await Promise.all([
+            one(`SELECT COUNT(*) AS total ${TRAINING_FROM} ${where.sql}`, ...where.params),
+            all(`SELECT ${TRAINING_COLUMNS} ${TRAINING_FROM} ${where.sql} ORDER BY ${trainingOrder(url)} LIMIT ? OFFSET ?`, now(), ...where.params, pageSize, (page - 1) * pageSize)
+        ]);
+        const total = Number(count?.total ?? 0);
+        return { trainings: rows.map(trainingRow), total, page, page_size: pageSize, total_pages: Math.max(1, Math.ceil(total / pageSize)) };
+    }
+    async function trainingFacets(u: any) {
+        const access = accessClause(u);
+        const where = access.sql ? 'WHERE ' + access.sql : '';
+        const activeWhere = access.sql ? `WHERE ${access.sql} AND t.archived=0` : 'WHERE t.archived=0';
+        const [years, creators, totals, programs] = await Promise.all([
+            all(`SELECT substr(t.start_date,1,4) AS year,SUM(CASE WHEN t.archived=0 THEN 1 ELSE 0 END) AS active_count,SUM(CASE WHEN t.archived=1 THEN 1 ELSE 0 END) AS archived_count FROM trainings t ${where} GROUP BY year ORDER BY year DESC`, ...access.params),
+            all(`SELECT m.id,m.name,m.username,SUM(CASE WHEN t.archived=0 THEN 1 ELSE 0 END) AS active_count,SUM(CASE WHEN t.archived=1 THEN 1 ELSE 0 END) AS archived_count FROM trainings t JOIN members m ON m.id=t.created_by ${where} GROUP BY m.id,m.name,m.username ORDER BY m.name COLLATE NOCASE`, ...access.params),
+            one(`SELECT COUNT(*) AS trainings,COALESCE(SUM((SELECT COUNT(*) FROM forms f WHERE f.training_id=t.id)),0) AS forms,COALESCE(SUM((SELECT COUNT(*) FROM responses r JOIN forms f ON f.id=r.form_id WHERE f.training_id=t.id AND r.expires_at>?)),0) AS responses,COALESCE(SUM(CAST(json_extract(t.details_json,'$.participant_count') AS INTEGER)),0) AS participants FROM trainings t ${activeWhere}`, now(), ...access.params),
+            all(`SELECT t.program,COUNT(*) AS count FROM trainings t ${activeWhere} GROUP BY t.program ORDER BY count DESC`, ...access.params)
+        ]);
+        return { years: years.filter((y: any) => y.year), creators, totals, programs };
+    }
+    async function trainingExport(u: any, url: URL) {
+        const where = trainingWhere(u, url), order = trainingOrder(url);
+        const format = url.searchParams.get('format') === 'json' ? 'json' : 'csv';
+        const base = `SELECT ${TRAINING_COLUMNS} ${TRAINING_FROM} ${where.sql} ORDER BY ${order}`;
+        if (format === 'json') {
+            const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+            const pageSize = Math.min(1000, Math.max(1, Number(url.searchParams.get('page_size')) || 1000));
+            const [count, rows] = await Promise.all([
+                one(`SELECT COUNT(*) AS total ${TRAINING_FROM} ${where.sql}`, ...where.params),
+                all(`${base} LIMIT ? OFFSET ?`, now(), ...where.params, pageSize, (page - 1) * pageSize)
+            ]);
+            const total = Number(count?.total ?? 0);
+            return json({ rows: rows.map((row: any) => trainingExportRecord(trainingRow(row) as Training)), total, page, page_size: pageSize, limited: total > 10000 });
+        }
+        const encoder = new TextEncoder();
+        const stream = new ReadableStream({
+            async start(controller) {
+                try {
+                    controller.enqueue(encoder.encode('\ufeff' + TRAINING_EXPORT_COLUMNS.map(column => csvCell(column)).join(',') + '\r\n'));
+                    let offset = 0;
+                    while (true) {
+                        const rows = await all(`${base} LIMIT ? OFFSET ?`, now(), ...where.params, 1000, offset);
+                        if (!rows.length)
+                            break;
+                        const text = rows.map((row: any) => {
+                            const record = trainingExportRecord(trainingRow(row) as Training);
+                            return TRAINING_EXPORT_COLUMNS.map(column => csvCell(record[column])).join(',');
+                        }).join('\r\n');
+                        controller.enqueue(encoder.encode(text + '\r\n'));
+                        offset += rows.length;
+                        if (rows.length < 1000)
+                            break;
+                    }
+                    controller.close();
+                }
+                catch (error) {
+                    controller.error(error);
+                }
+            }
+        });
+        return new Response(stream, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="rekap-pelatihan-hrp-insight.csv"', 'Cache-Control': 'no-store' } });
+    }
+    async function importTrainings(u: any, request: Request) {
+        requireEditor(u);
+        const body = await readJson(request);
+        const rows = z.array(z.record(z.string(), z.any())).min(1).max(100).parse(body.rows);
+        const errors: { row: number; message: string }[] = [];
+        const parsed: { id?: string; version?: number; data: any }[] = [];
+        for (let i = 0; i < rows.length; i++) {
+            try {
+                const data = validateTraining(rows[i]);
+                const rawId = typeof rows[i].id === 'string' ? rows[i].id : '';
+                let version: number | undefined;
+                if (rawId) {
+                    const existing = await trainingAccess(u, rawId);
+                    version = Number(rows[i].version);
+                    if (!Number.isInteger(version) || version !== Number(existing.version))
+                        throw new Error('Versi data berubah. Ekspor ulang sebelum import.');
+                }
+                parsed.push({ id: rawId || undefined, version, data });
+            }
+            catch (error) {
+                if (error instanceof z.ZodError)
+                    errors.push({ row: i + 2, message: 'Nama, program, dan status wajib diisi dengan nilai yang valid.' });
+                else
+                    errors.push({ row: i + 2, message: error instanceof Error ? error.message : 'Data tidak valid.' });
+            }
+        }
+        if (errors.length)
+            return json({ errors }, 422);
+        const time = now(), statements: any[] = [];
+        let created = 0, updated = 0;
+        for (const item of parsed) {
+            if (item.id) {
+                statements.push(stmt('UPDATE trainings SET name=?,program=?,status=?,start_date=?,end_date=?,location=?,facilitator=?,details_json=?,version=version+1,updated_at=? WHERE id=? AND version=?', item.data.name, item.data.program, item.data.status, item.data.start_date, item.data.end_date, item.data.location, item.data.facilitator, JSON.stringify(item.data.details), time, item.id, item.version));
+                updated++;
+            }
+            else {
+                statements.push(stmt('INSERT INTO trainings (id,name,program,status,start_date,end_date,location,facilitator,details_json,created_by,version,created_at,updated_at,archived) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', id(), item.data.name, item.data.program, item.data.status, item.data.start_date, item.data.end_date, item.data.location, item.data.facilitator, JSON.stringify(item.data.details), u.id, 1, time, time, 0));
+                created++;
+            }
+        }
+        statements.push(auditStmt(u, 'training.import', null, `${created} dibuat, ${updated} diperbarui`));
+        await db.batch(statements);
+        return json({ created, updated });
+    }
+    async function archiveTrainings(u: any, request: Request) {
+        requireAdmin(u);
+        requireRecent(u);
+        const body = await readJson(request), archived = body.archived ? 1 : 0;
+        const ids = Array.isArray(body.ids) ? [...new Set(body.ids.filter((value: unknown) => typeof value === 'string' && value.length <= 80))].slice(0, 500) : [];
+        const time = now();
+        let updated = 0;
+        if (ids.length) {
+            for (let i = 0; i < ids.length; i += 90) {
+                const part = ids.slice(i, i + 90);
+                const result = await run(`UPDATE trainings SET archived=?,version=version+1,updated_at=? WHERE id IN (${part.map(() => '?').join(',')})`, archived, time, ...part);
+                updated += Number(result.meta.changes ?? 0);
+            }
+        }
+        else if (/^\d{4}$/.test(String(body.year ?? ''))) {
+            const result = await run('UPDATE trainings SET archived=?,version=version+1,updated_at=? WHERE start_date>=? AND start_date<?', archived, time, String(body.year) + '-01-01', String(Number(body.year) + 1) + '-01-01');
+            updated = Number(result.meta.changes ?? 0);
+        }
+        else
+            fail(400, 'Pilih kegiatan atau tahun yang akan diarsipkan.');
+        await log(u, archived ? 'training.archive' : 'training.restore', null, `${updated} kegiatan`);
+        return json({ updated });
     }
     async function handle(request: Request): Promise<Response> {
         const url = new URL(request.url), parts = url.pathname.replace(/^\/api\/?/, '').split('/').filter(Boolean), method = request.method;
@@ -100,16 +656,25 @@ export function createService(env: AppEnv) {
             requireMutationOrigin(request, env.APP_ORIGIN);
         const body = async () => readJson(request);
         if (parts[0] === 'session' && method === 'GET') {
-            const ws = await one('SELECT * FROM workspace WHERE id=?', 'hafecs');
+            const ws = await one('SELECT * FROM workspace WHERE id=?', 'hrportal');
             const u = await getSession(request);
-            return json({ needs_setup: !ws, user: u ? safeMember(u) : null, workspace: u ? ws : null });
+            return json({ needs_setup: !ws, setup_code_required: !ws && !!env.SETUP_CODE, user: u ? safeMember(u) : null, workspace: u ? ws : null });
+        }
+        if (parts[0] === 'health' && method === 'GET') {
+            await one('SELECT 1');
+            return json({ ok: true, service: 'hrp-insight', time: now() });
         }
         if (parts[0] === 'setup' && method === 'POST') {
-            if (env.SETUP_MODE !== 'owner-private')
+            const codeMode = env.SETUP_MODE === 'code';
+            if (env.SETUP_MODE !== 'owner-private' && !codeMode)
                 fail(403, 'Penyiapan awal hanya untuk pemilik situs.');
-            if (!request.headers.get('oai-authenticated-user-id'))
+            if (codeMode) {
+                if (!env.SETUP_CODE || env.SETUP_CODE.length < 16)
+                    fail(503, 'SETUP_CODE belum dikonfigurasi (minimal 16 karakter).');
+            }
+            else if (!request.headers.get('oai-authenticated-user-id'))
                 fail(403, 'Penyiapan awal hanya untuk pemilik situs.');
-            if (await one('SELECT 1 FROM workspace WHERE id=?', 'hafecs'))
+            if (await one('SELECT 1 FROM workspace WHERE id=?', 'hrportal'))
                 fail(409, 'Admin sudah dibuat. Masuk.');
             await rate('setup', 5);
             const b = await body();
@@ -123,36 +688,52 @@ export function createService(env: AppEnv) {
             assertPassword(c.password, c.username);
             const name = z.string().trim().min(1).max(100).parse(b.name);
             const mid = id(), time = now();
-            await db.batch([stmt('INSERT INTO members (id,username,password_hash,name,role,created_at) VALUES (?,?,?,?,?,?)', mid, c.username, await hashPassword(c.password), name, 'admin', time), stmt('INSERT INTO workspace (id,name,owner_id,created_at) VALUES (?,?,?,?)', 'hafecs', 'HAFECS Research and Publication', mid, time), auditStmt({ id: mid, name }, 'workspace.setup', 'hafecs')]);
+            await db.batch([stmt('INSERT INTO members (id,username,password_hash,name,role,created_at) VALUES (?,?,?,?,?,?)', mid, c.username, await hashPassword(c.password), name, 'admin', time), stmt('INSERT INTO workspace (id,name,owner_id,created_at) VALUES (?,?,?,?)', 'hrportal', 'HRP Insight', mid, time), auditStmt({ id: mid, name }, 'workspace.setup', 'hrportal')]);
             return loginResponse({ id: mid });
         }
         if (parts[0] === 'login' && method === 'POST') {
             const b = await body();
             const c = credentials.parse(b);
-            await rate('login-ip:' + (request.headers.get('cf-connecting-ip') ?? 'unknown'), 20);
-            await rate('login-user:' + c.username, 8);
-            await rateCheck('login-fail:' + c.username, 5, 1800);
+            const loginIp = request.headers.get('cf-connecting-ip') ?? 'unknown';
+            await rate('login-ip:' + loginIp, 20);
+            await rate('login-user:' + c.username, 60);
+            await rateCheck('login-fail:' + loginIp + ':' + c.username, 5, 1800);
+            await rateCheck('login-fail-user:' + c.username, 25, 1800);
+            const bumpFail = async () => { await rateBump('login-fail:' + loginIp + ':' + c.username, 1800); await rateBump('login-fail-user:' + c.username, 1800); };
             const u = await one('SELECT * FROM members WHERE username=?', c.username);
             const dummy = 'scrypt:16384:8:5:0000000000000000000000000000000000000000000000000000000000000000:0000000000000000000000000000000000000000000000000000000000000000';
             const valid = await verifyPassword(c.password, u?.password_hash ?? dummy);
             if (!u || !valid || !u.active) {
-                await rateBump('login-fail:' + c.username, 1800);
+                await bumpFail();
                 await log(null, 'auth.failed', null);
                 fail(401, 'Username atau sandi tidak sesuai.');
             }
             if (u.totp_cipher) {
                 if (!b.otp)
                     fail(422, 'Masukkan kode autentikator.');
-                await checkTotp(u, String(b.otp));
+                try {
+                    await checkTotp(u, String(b.otp));
+                }
+                catch (e) {
+                    await bumpFail();
+                    throw e;
+                }
             }
+            if (Math.random() < 0.05)
+                await housekeeping();
             await log(u, 'auth.login', u.id);
             return loginResponse(u);
+        }
+        if (parts[0] === 'public' && parts[1] === 'landing') {
+            await rate('landing:' + (request.headers.get('cf-connecting-ip') ?? 'unknown'), 200, 60);
+            const ws = await one('SELECT name,landing_request_url,landing_feedback_url FROM workspace WHERE id=?', 'hrportal');
+            return json({ name: ws?.name ?? 'HRP Insight', request_url: safeUrl(ws?.landing_request_url), feedback_url: safeUrl(ws?.landing_feedback_url) });
         }
         if (parts[0] === 'public') {
             const fid = parts[1];
             await rate('public:' + (request.headers.get('cf-connecting-ip') ?? 'unknown'), 200, 60);
             const f = await publicForm(request, fid);
-            const ws = await one('SELECT privacy_notice,privacy_contact,retention_days,name FROM workspace WHERE id=?', 'hafecs');
+            const ws = await one('SELECT privacy_notice,privacy_contact,retention_days,name FROM workspace WHERE id=?', 'hrportal');
             if (method === 'GET' && parts[2] === 'banner') { const item = f.training_banner ? JSON.parse(f.training_banner) as { key: string; mime: string; size: number } : null; if (!item?.key)
                 fail(404, 'Gambar tidak ditemukan.');
                 const file = await env.BUCKET.get(item.key);
@@ -189,7 +770,7 @@ export function createService(env: AppEnv) {
                 const receipt = randomToken().slice(0, 16).toUpperCase();
                 const time = now(), expiry = new Date(Date.now() + ws.retention_days * 86400000).toISOString();
                 try {
-                    const r = await db.batch([stmt('INSERT INTO responses (id,form_id,participant_key,pairing_basis,answers_cipher,score,max_score,request_id,receipt,consent_at,privacy_snapshot,expires_at,submitted_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM forms WHERE id=? AND status=? AND revision=? AND (expires_at IS NULL OR expires_at>?))', rid, fid, participantKey, pairValue ? 'field' : 'none', await encrypt(env.DATA_KEY, answers, 'answers:' + rid), score.score, score.max_score, requestId, receipt, time, JSON.stringify(ws), expiry, time, fid, 'published', b.revision, time), stmt('UPDATE forms SET locked_at=COALESCE(locked_at,?) WHERE id=? AND EXISTS (SELECT 1 FROM responses WHERE id=?)', time, fid, rid)]);
+                    const r = await db.batch([stmt('INSERT INTO responses (id,form_id,participant_key,pairing_basis,answers_cipher,score,max_score,request_id,receipt,consent_at,privacy_snapshot,expires_at,submitted_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM forms f JOIN trainings t ON t.id=f.training_id WHERE f.id=? AND f.status=? AND f.revision=? AND (f.expires_at IS NULL OR f.expires_at>?) AND t.archived=0)', rid, fid, participantKey, pairValue ? 'field' : 'none', await encrypt(env.DATA_KEY, answers, 'answers:' + rid), score.score, score.max_score, requestId, receipt, time, JSON.stringify(ws), expiry, time, fid, 'published', b.revision, time), stmt('UPDATE forms SET locked_at=COALESCE(locked_at,?) WHERE id=? AND EXISTS (SELECT 1 FROM responses WHERE id=?)', time, fid, rid)]);
                     if (!r[0].meta.changes)
                         fail(409, 'Formulir berubah atau sudah ditutup. Jawaban belum dikirim.');
                 }
@@ -234,7 +815,7 @@ export function createService(env: AppEnv) {
             await rate('account:' + u.id, 6);
             if (!await verifyPassword(String(b.current_password ?? ''), u.password_hash))
                 fail(401, 'Sandi saat ini tidak sesuai.');
-            const password = assertPassword(b.password);
+            const password = assertPassword(b.password, u.username, String(b.current_password ?? ''));
             if (u.totp_cipher)
                 await checkTotp(u, String(b.otp ?? ''));
             await db.batch([stmt('UPDATE members SET password_hash=?,must_change_password=0 WHERE id=?', await hashPassword(password), u.id), stmt('DELETE FROM sessions WHERE member_id=?', u.id), auditStmt(u, 'account.password', u.id)]);
@@ -248,10 +829,8 @@ export function createService(env: AppEnv) {
         if (parts[0] === 'mfa')
             return mfa(request, u, parts, method);
         if (parts[0] === 'trainings') {
-            if (parts.length === 1 && method === 'GET') {
-                const rows = await all(`SELECT t.*,(SELECT COUNT(*) FROM forms f WHERE f.training_id=t.id) AS form_count,(SELECT COUNT(*) FROM responses r JOIN forms f ON f.id=r.form_id WHERE f.training_id=t.id AND r.expires_at>?) AS response_count FROM trainings t WHERE ?='admin' OR t.created_by=? OR EXISTS (SELECT 1 FROM training_members tm WHERE tm.training_id=t.id AND tm.member_id=?) ORDER BY t.start_date DESC,t.created_at DESC`, now(), u.role, u.id, u.id);
-                return json({ trainings: rows.map((t: any) => ({ ...t, details: JSON.parse(t.details_json), details_json: undefined, banner: !!t.banner })) });
-            }
+            if (parts.length === 1 && method === 'GET')
+                return json(await trainingList(u, url));
             if (parts.length === 1 && method === 'POST') {
                 requireEditor(u);
                 const b = validateTraining(await body());
@@ -259,13 +838,33 @@ export function createService(env: AppEnv) {
                 await db.batch([stmt('INSERT INTO trainings (id,name,program,status,start_date,end_date,location,facilitator,details_json,created_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', tid, b.name, b.program, b.status, b.start_date, b.end_date, b.location, b.facilitator, JSON.stringify(b.details), u.id, time, time), auditStmt(u, 'training.create', tid)]);
                 return json({ id: tid }, 201);
             }
+            if (parts[1] === 'filters' && method === 'GET')
+                return json(await trainingFacets(u));
+            if (parts[1] === 'options' && method === 'GET') {
+                const access = accessClause(u);
+                const where = access.sql ? `WHERE ${access.sql} AND t.archived=0` : 'WHERE t.archived=0';
+                const options = await all(`SELECT t.id,t.name,t.program,t.start_date,t.banner ${TRAINING_FROM} ${where} ORDER BY t.start_date DESC,t.name COLLATE NOCASE LIMIT 5000`, ...access.params);
+                return json({ trainings: options.map((t: any) => ({ ...t, banner: !!t.banner })) });
+            }
+            if (parts[1] === 'export' && method === 'GET')
+                return trainingExport(u, url);
+            if (parts[1] === 'import' && method === 'POST')
+                return importTrainings(u, request);
+            if (parts[1] === 'archive' && method === 'POST')
+                return archiveTrainings(u, request);
             const tid = parts[1], t = await trainingAccess(u, tid);
             if (parts.length === 2 && method === 'GET') {
                 const fs = await all('SELECT f.*,(SELECT COUNT(*) FROM responses r WHERE r.form_id=f.id AND r.expires_at>?) AS response_count FROM forms f WHERE f.training_id=? ORDER BY f.created_at', now(), tid);
-                return json({ training: { ...t, banner: !!t.banner, details: JSON.parse(t.details_json), details_json: undefined }, forms: await Promise.all(fs.map((f: any) => formData(f, false, u.role === 'analyst'))), member_ids: (await all('SELECT member_id FROM training_members WHERE training_id=?', tid)).map((r: any) => r.member_id) });
+                const creator = await one('SELECT name,username FROM members WHERE id=?', t.created_by);
+                return json({ training: { ...t, banner: !!t.banner, archived: !!t.archived, creator_name: creator?.name ?? '', creator_username: creator?.username ?? '', details: JSON.parse(t.details_json), details_json: undefined }, forms: await Promise.all(fs.map((f: any) => formData(f, false, u.role === 'analyst'))), member_ids: (await all('SELECT member_id FROM training_members WHERE training_id=?', tid)).map((r: any) => r.member_id) });
             }
             if (parts[2] === 'report' && method === 'GET')
                 return json(await report(u, tid, url.searchParams.get('pre'), url.searchParams.get('post')));
+            if (parts[2] === 'summary' && method === 'POST') {
+                const b = await body().catch(() => ({}));
+                await rate('summary:' + u.id, 5, 600);
+                return json(await generateSummary(u, tid, url.searchParams.get('pre'), url.searchParams.get('post'), !!b.force));
+            }
             if (parts[2] === 'banner') {
                 const media = t.banner ? JSON.parse(t.banner) as { key: string; mime: string; size: number } : null;
                 if (method === 'GET') {
@@ -287,7 +886,7 @@ export function createService(env: AppEnv) {
                     const bytes = new Uint8Array(await file.arrayBuffer());
                     const mime = detectMedia(bytes);
                     if (!mime || !mime.startsWith('image/'))
-                        fail(415, 'Gunakan foto PNG, JPG, WebP, atau GIF.');
+                        fail(415, 'Gunakan foto PNG, JPG, atau WebP.');
                     const mid = id(), key = 'banners/' + tid + '/' + mid;
                     await env.BUCKET.put(key, bytes, { httpMetadata: { contentType: mime } });
                     try {
@@ -316,7 +915,7 @@ export function createService(env: AppEnv) {
                 requireAdmin(u);
                 requireRecent(u);
                 const b = await body();
-                const ids = z.array(z.string().uuid()).max(100).parse(b.member_ids);
+                const ids = [...new Set(z.array(z.string().uuid()).max(100).parse(b.member_ids))];
                 for (const mid of ids)
                     if (!await one('SELECT 1 FROM members WHERE id=? AND active=1', mid))
                         fail(400, 'Anggota tidak tersedia.');
@@ -339,21 +938,25 @@ export function createService(env: AppEnv) {
             if (parts.length === 2 && method === 'PUT') {
                 requireEditor(u);
                 const b = validateTraining(await body());
+                if (typeof b.version !== 'number')
+                    fail(400, 'Muat ulang halaman kegiatan sebelum menyimpan.');
                 const r = await run('UPDATE trainings SET name=?,program=?,status=?,start_date=?,end_date=?,location=?,facilitator=?,details_json=?,version=version+1,updated_at=? WHERE id=? AND version=?', b.name, b.program, b.status, b.start_date, b.end_date, b.location, b.facilitator, JSON.stringify(b.details), now(), tid, b.version);
                 if (!r.meta.changes)
                     fail(409, 'Kegiatan diubah anggota lain. Muat ulang.');
                 await log(u, 'training.update', tid);
-                return json({ ok: true });
+                return json({ ok: true, version: b.version + 1 });
             }
             if (parts.length === 2 && method === 'DELETE') {
                 requireAdmin(u);
                 requireRecent(u);
                 const mediaRows = await all('SELECT m.key FROM media m JOIN forms f ON f.id=m.form_id WHERE f.training_id=?', tid);
-                for (const r of mediaRows)
-                    await env.BUCKET.delete(r.key);
+                const keys: string[] = mediaRows.map((r: any) => r.key);
                 if (t.banner)
-                    await env.BUCKET.delete((JSON.parse(t.banner) as { key: string }).key);
+                    keys.push((JSON.parse(t.banner) as { key: string }).key);
                 await db.batch([stmt('DELETE FROM trainings WHERE id=?', tid), auditStmt(u, 'training.delete', tid)]);
+                for (const key of keys)
+                    await env.BUCKET.delete(key).catch(() => { });
+                await purgeSummaryCache(tid);
                 return json({ ok: true });
             }
         }
@@ -379,6 +982,7 @@ export function createService(env: AppEnv) {
                 catch (e) {
                     fail(400, e instanceof Error ? e.message : 'Pertanyaan tidak valid.');
                 }
+                const revision = z.number({ error: 'Muat ulang formulir sebelum menyimpan.' }).int().parse(b.revision);
                 const pair = b.pair_question_id || null;
                 if (pair && !qs!.some(q => q.id === pair && q.required && ['short_text', 'number'].includes(q.type)))
                     fail(400, 'Pertanyaan pencocokan wajib: teks singkat atau angka.');
@@ -391,8 +995,8 @@ export function createService(env: AppEnv) {
                     fail(409, 'Formulir terkunci. Buat salinan untuk versi baru.');
                 const title = z.string().trim().min(1).max(200).parse(b.title);
                 const description = z.string().max(4000).parse(b.description ?? '');
-                const expiry = b.expires_at ? z.string().datetime().parse(b.expires_at) : null;
-                const result = await run('UPDATE forms SET title=?,description=?,questions_json=?,pair_question_id=?,expires_at=?,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND (?=0 OR locked_at IS NULL)', title, description, JSON.stringify(qs!), pair, expiry, now(), fid, b.revision, structural ? 1 : 0);
+                const expiry = b.expires_at ? new Date(z.string().datetime({ offset: true }).parse(b.expires_at)).toISOString() : null;
+                const result = await run('UPDATE forms SET title=?,description=?,questions_json=?,pair_question_id=?,expires_at=?,revision=revision+1,updated_at=? WHERE id=? AND revision=? AND (?=0 OR locked_at IS NULL)', title, description, JSON.stringify(qs!), pair, expiry, now(), fid, revision, structural ? 1 : 0);
                 if (!result.meta.changes)
                     fail(409, 'Formulir berubah atau menerima respons. Muat ulang.');
                 await log(u, 'form.update', fid);
@@ -436,6 +1040,7 @@ export function createService(env: AppEnv) {
                 if (u.role === 'analyst')
                     fail(403, 'Analis hanya untuk laporan agregat.');
                 if (method === 'GET') {
+                    requireRecent(u);
                     const rows = await rawResponses(f);
                     await log(u, 'responses.read', fid);
                     return json({ responses: rows, questions: JSON.parse(f.questions_json), limit: 5000 });
@@ -449,12 +1054,14 @@ export function createService(env: AppEnv) {
                     requireAdmin(u);
                     requireRecent(u);
                     await db.batch([stmt('DELETE FROM responses WHERE id=? AND form_id=?', rid, fid), auditStmt(u, 'response.delete', rid)]);
+                    await purgeSummaryCache(f.training_id);
                     return json({ ok: true });
                 }
                 if (method === 'PUT') {
                     const b = await body();
                     const reason = z.string().trim().min(5).max(500).parse(b.reason);
                     await db.batch([stmt('UPDATE responses SET excluded=?,exclusion_reason=? WHERE id=? AND form_id=?', b.excluded ? 1 : 0, reason, rid, fid), auditStmt(u, b.excluded ? 'response.exclude' : 'response.restore', rid, 'Keputusan kualitas data disimpan')]);
+                    await purgeSummaryCache(f.training_id);
                     return json({ ok: true });
                 }
             }
@@ -465,7 +1072,7 @@ export function createService(env: AppEnv) {
                 const rows = await rawResponses(f);
                 const qs: Question[] = JSON.parse(f.questions_json).filter((q: Question) => !['section', 'pagebreak'].includes(q.type));
                 await log(u, 'responses.export', fid);
-                return new Response(csv([['ID Respons', 'Waktu Kirim', 'Skor', 'Skor Maksimal', 'Dikecualikan', ...qs.map(q => q.label)], ...rows.map((r: any) => [r.id, r.submitted_at, r.score, r.max_score, r.excluded, ...qs.map(q => Array.isArray(r.answers[q.id]) ? r.answers[q.id].join('; ') : r.answers[q.id])])]), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="respons-hafecs.csv"' } });
+                return new Response(csv([['ID Respons', 'Waktu Kirim', 'Skor', 'Skor Maksimal', 'Dikecualikan', ...qs.map(q => q.label)], ...rows.map((r: any) => [r.id, r.submitted_at, r.score, r.max_score, r.excluded, ...qs.map(q => Array.isArray(r.answers[q.id]) ? r.answers[q.id].map(cleanOther).join('; ') : cleanOther(r.answers[q.id]))])]), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="respons-hrp-insight.csv"' } });
             }
             if (parts[2] === 'media' && method === 'POST') {
                 requireEditor(u);
@@ -500,9 +1107,11 @@ export function createService(env: AppEnv) {
             if (parts.length === 2 && method === 'DELETE') {
                 requireAdmin(u);
                 requireRecent(u);
-                for (const r of await all('SELECT key FROM media WHERE form_id=?', fid))
-                    await env.BUCKET.delete(r.key);
+                const mediaKeys: string[] = (await all('SELECT key FROM media WHERE form_id=?', fid)).map((r: any) => r.key);
                 await db.batch([stmt('DELETE FROM forms WHERE id=?', fid), auditStmt(u, 'form.delete', fid)]);
+                for (const key of mediaKeys)
+                    await env.BUCKET.delete(key).catch(() => { });
+                await purgeSummaryCache(f.training_id);
                 return json({ ok: true });
             }
         }
@@ -512,11 +1121,27 @@ export function createService(env: AppEnv) {
                 const collection = custom.map((t: any) => ({ ...t, questions: JSON.parse(t.questions_json), questions_json: undefined, builtin: false }));
                 return json({ templates: collection.map((t: any) => u.role === 'analyst' ? { ...t, questions: publicQuestions(t.questions) } : t) });
             }
+            if (method === 'POST' && parts.length === 1) {
+                requireEditor(u);
+                const b = await body();
+                const title = z.string().trim().min(1).max(200).parse(b.title);
+                const type = z.enum(FORM_TYPES.map(x => x[0]) as [
+                    string,
+                    ...string[]
+                ]).parse(b.type);
+                const description = z.string().max(500).parse(b.description ?? '');
+                const questions = cleanQuestions(b.questions ?? []).map((q: Question) => ({ ...q, mediaId: undefined }));
+                const tid = id();
+                await db.batch([stmt('INSERT INTO templates (id,title,type,description,questions_json,created_by,created_at) VALUES (?,?,?,?,?,?,?)', tid, title, type, description, JSON.stringify(questions), u.id, now()), auditStmt(u, 'template.create', tid)]);
+                return json({ id: tid }, 201);
+            }
             if (parts.length === 2 && parts[1] && method === 'PUT') {
                 requireEditor(u);
                 const t = await one('SELECT * FROM templates WHERE id=?', parts[1]);
                 if (!t)
                     fail(404, 'Template tidak ditemukan.');
+                if (u.role !== 'admin' && t.created_by !== u.id)
+                    fail(403, 'Hanya admin atau pembuat template yang dapat mengubahnya.');
                 const b = await body();
                 const title = z.string().trim().min(1).max(200).parse(b.title);
                 const type = z.enum(FORM_TYPES.map(x => x[0]) as [
@@ -528,8 +1153,13 @@ export function createService(env: AppEnv) {
                 await db.batch([stmt('UPDATE templates SET title=?,type=?,description=?,questions_json=?,version=version+1 WHERE id=?', title, type, description, JSON.stringify(questions), parts[1]), auditStmt(u, 'template.update', parts[1])]);
                 return json({ ok: true });
             }
-            if (method === 'DELETE') {
+            if (method === 'DELETE' && parts[1]) {
                 requireEditor(u);
+                const t = await one('SELECT created_by FROM templates WHERE id=?', parts[1]);
+                if (!t)
+                    fail(404, 'Template tidak ditemukan.');
+                if (u.role !== 'admin' && t.created_by !== u.id)
+                    fail(403, 'Hanya admin atau pembuat template yang dapat menghapusnya.');
                 await db.batch([stmt('DELETE FROM templates WHERE id=?', parts[1]), auditStmt(u, 'template.delete', parts[1])]);
                 return json({ ok: true });
             }
@@ -555,17 +1185,21 @@ export function createService(env: AppEnv) {
             const target = await one('SELECT * FROM members WHERE id=?', mid);
             if (!target)
                 fail(404, 'Akun tidak ditemukan.');
-            const ws = await one('SELECT * FROM workspace WHERE id=?', 'hafecs');
+            const ws = await one('SELECT * FROM workspace WHERE id=?', 'hrportal');
             if (mid === ws.owner_id)
                 fail(403, 'Akun pemilik tidak dapat diubah atau dinonaktifkan.');
+            if (mid === u.id)
+                fail(403, 'Ubah akun Anda sendiri melalui Pengaturan akun.');
             if (parts[2] === 'password' && method === 'PUT') {
-                assertPassword(b.password);
-                await db.batch([stmt('UPDATE members SET password_hash=?,must_change_password=1 WHERE id=?', await hashPassword(b.password), mid), stmt('DELETE FROM sessions WHERE member_id=?', mid), auditStmt(u, 'member.reset_password', mid)]);
+                const newPassword = assertPassword(b.password, target.username);
+                await db.batch([stmt('UPDATE members SET password_hash=?,must_change_password=1 WHERE id=?', await hashPassword(newPassword), mid), stmt('DELETE FROM sessions WHERE member_id=?', mid), auditStmt(u, 'member.reset_password', mid)]);
                 return json({ ok: true });
             }
             if (method === 'PUT') {
                 const role = z.enum(['admin', 'staff', 'analyst']).parse(b.role);
                 const active = z.boolean().parse(b.active);
+                if (target.role === 'admin' && (role !== 'admin' || !active) && !await one("SELECT 1 FROM members WHERE role='admin' AND active=1 AND id<>?", mid))
+                    fail(409, 'Harus ada setidaknya satu administrator aktif.');
                 await db.batch([stmt('UPDATE members SET role=?,active=? WHERE id=?', role, active ? 1 : 0, mid), stmt('DELETE FROM sessions WHERE member_id=?', mid), auditStmt(u, 'member.update', mid)]);
                 return json({ ok: true });
             }
@@ -612,9 +1246,9 @@ export function createService(env: AppEnv) {
                     requireAdmin(u);
                     requireRecent(u);
                     const media = target.media_json ? JSON.parse(target.media_json) as { key: string }[] : [];
-                    for (const item of media)
-                        await env.BUCKET.delete(item.key);
                     await db.batch([stmt('DELETE FROM help WHERE id=?', mid), auditStmt(u, 'help.delete', mid, helpLabel(target.category))]);
+                    for (const item of media)
+                        await env.BUCKET.delete(item.key).catch(() => { });
                     return json({ ok: true });
                 }
             }
@@ -627,7 +1261,7 @@ export function createService(env: AppEnv) {
             }
             if (parts.length === 1 && method === 'POST') {
                 await rate('help:' + u.id, 10, 86400);
-                const b = await (await boundedMediaRequest(request, 105 * 1024 * 1024)).formData();
+                const b = await (await boundedMediaRequest(request, 27 * 1024 * 1024)).formData();
                 const category = z.enum(helpCategories).parse(b.get('category'));
                 const message = z.string().trim().min(20, 'Uraian minimal 20 karakter.').max(2000, 'Uraian maksimal 2.000 karakter.').parse(b.get('message'));
                 const picked = b.getAll('file').filter(x => x instanceof File && x.size > 0) as File[];
@@ -637,8 +1271,8 @@ export function createService(env: AppEnv) {
                 const media: { key: string; mime: string; size: number }[] = [];
                 try {
                     for (const file of picked) {
-                        if (file.size > 20 * 1024 * 1024)
-                            fail(413, 'Ukuran gambar maksimal 20 MB.');
+                        if (file.size > 5 * 1024 * 1024)
+                            fail(413, 'Ukuran gambar maksimal 5 MB.');
                         const bytes = new Uint8Array(await file.arrayBuffer());
                         const mime = detectMedia(bytes);
                         if (!mime || mime.startsWith('video/'))
@@ -661,22 +1295,19 @@ export function createService(env: AppEnv) {
         if (parts[0] === 'settings') {
             requireAdmin(u);
             if (method === 'GET') {
-                const ws = await one('SELECT * FROM workspace WHERE id=?', 'hafecs');
+                const ws = await one('SELECT * FROM workspace WHERE id=?', 'hrportal');
                 const expired = await one('SELECT COUNT(*) AS count FROM responses WHERE expires_at<=?', now());
                 return json({ settings: ws, expired_count: expired.count });
             }
             requireRecent(u);
             if (method === 'PUT') {
-                const b = z.object({ name: z.string().trim().min(1).max(200), retention_days: z.number().int().min(30).max(3650), privacy_contact: z.string().max(200), privacy_notice: z.string().trim().min(30).max(3000) }).parse(await body());
-                await db.batch([stmt('UPDATE workspace SET name=?,retention_days=?,privacy_contact=?,privacy_notice=? WHERE id=?', b.name, b.retention_days, b.privacy_contact, b.privacy_notice, 'hafecs'), auditStmt(u, 'privacy.update', 'hafecs')]);
+                const b = z.object({ name: z.string().trim().min(1).max(200), retention_days: z.number().int().min(30).max(3650), privacy_contact: z.string().max(200), privacy_notice: z.string().trim().min(30).max(3000), landing_request_url: z.string().trim().max(400).default('').refine(v => !v || isHttpUrl(v), 'Tautan ajuan harus diawali https:// atau http://.'), landing_feedback_url: z.string().trim().max(400).default('').refine(v => !v || isHttpUrl(v), 'Tautan masukan harus diawali https:// atau http://.') }).parse(await body());
+                await db.batch([stmt('UPDATE workspace SET name=?,retention_days=?,privacy_contact=?,privacy_notice=?,landing_request_url=?,landing_feedback_url=? WHERE id=?', b.name, b.retention_days, b.privacy_contact, b.privacy_notice, b.landing_request_url, b.landing_feedback_url, 'hrportal'), auditStmt(u, 'privacy.update', 'hrportal')]);
                 return json({ ok: true });
             }
             if (parts[1] === 'purge' && method === 'POST') {
-                const r = await run('DELETE FROM responses WHERE expires_at<=?', now());
-                await run('DELETE FROM sessions WHERE expires_at<=?', Date.now());
-                await run('DELETE FROM rate_limits WHERE expires_at<=?', Math.floor(Date.now() / 1000));
-                await log(u, 'privacy.purge', 'hafecs', String(r.meta.changes) + ' respons kedaluwarsa dihapus');
-                return json({ deleted: r.meta.changes });
+                const result = await maintenance(u);
+                return json({ deleted: result.responses, sessions: result.sessions, rate_limits: result.rate_limits, summary_caches: result.summary_caches });
             }
         }
         fail(404, 'Halaman tidak ditemukan.');
@@ -705,7 +1336,7 @@ export function createService(env: AppEnv) {
                 }
             }
         } return b; }
-    function jsonCookie(data: unknown, token: string, maxAge = 28800) { const response = json(data); response.headers.set('Set-Cookie', `__Host-hafecs_session=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`); return response; }
+    function jsonCookie(data: unknown, token: string, maxAge = 28800) { const response = json(data); response.headers.set('Set-Cookie', `__Host-hrportal_session=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`); return response; }
     async function loginResponse(u: any) { const token = randomToken(), time = Date.now(); await run('INSERT INTO sessions (hash,member_id,created_at,expires_at,last_seen,reauth_at) VALUES (?,?,?,?,?,?)', await sha256(token), u.id, time, time + 8 * 3600000, time, time); await run('DELETE FROM sessions WHERE member_id=? AND hash NOT IN (SELECT hash FROM sessions WHERE member_id=? ORDER BY created_at DESC LIMIT 10)', u.id, u.id); return jsonCookie({ ok: true }, token); }
     async function mediaResponse(mid: string, fid: string) { const m = await one('SELECT * FROM media WHERE id=? AND form_id=?', mid, fid); if (!m)
         fail(404, 'Media tidak ditemukan.'); const file = await env.BUCKET.get(m.key); if (!file)
@@ -736,17 +1367,18 @@ export function createService(env: AppEnv) {
         await db.batch([stmt('UPDATE members SET totp_cipher=NULL,totp_last_counter=0 WHERE id=?', u.id), stmt('DELETE FROM sessions WHERE member_id=? AND hash<>?', u.id, u.hash), auditStmt(u, 'mfa.disable', u.id)]);
         return json({ ok: true });
     } fail(404, 'Halaman tidak ditemukan.'); }
-    return async (request: Request) => { try {
-        return secureResponse(await handle(request));
+    const service = async (request: Request) => { try {
+        return secureResponse(await handle(request), request.url);
     }
     catch (error) {
         if (error instanceof HttpError)
-            return secureResponse(json({ error: error.message }, error.status));
+            return secureResponse(json({ error: error.message }, error.status), request.url);
         if (error instanceof z.ZodError)
-            return secureResponse(json({ error: error.issues[0]?.message ?? 'Data tidak valid.' }, 400));
-        console.error('HAFECS request failed', { type: error instanceof Error ? error.name : 'Unknown' });
-        return secureResponse(json({ error: 'Permintaan belum berhasil. Coba lagi.' }, 503));
+            return secureResponse(json({ error: error.issues[0]?.message ?? 'Data tidak valid.' }, 400), request.url);
+        structuredLog('error', 'request.failed', { method: request.method, path: new URL(request.url).pathname, error: error instanceof Error ? error.name : 'Unknown', detail: error instanceof Error ? error.message : String(error) });
+        return secureResponse(json({ error: 'Permintaan belum berhasil. Coba lagi.' }, 503), request.url);
     } };
+    return Object.assign(service, { maintenance });
 }
 async function boundedMediaRequest(request: Request, max?: number) { const reader = request.body?.getReader(); if (!reader)
     fail(400, 'File belum dipilih.'); let length = 0; const chunks: Uint8Array[] = []; const limit = max ?? 21 * 1024 * 1024; while (true) {
