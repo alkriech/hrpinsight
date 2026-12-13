@@ -17,28 +17,6 @@
   border-bottom: 1px solid #e4e9f2;
 }
 
-.public-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  color: #17233a;
-  font-weight: 650;
-  text-decoration: none;
-  letter-spacing: -.01em;
-}
-
-.public-brand-mark {
-  display: grid;
-  place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
-  background: #1c507f;
-  color: #fff;
-  font-size: .8125rem;
-  font-weight: 700;
-}
-
 .public-back {
   display: inline-flex;
   align-items: center;

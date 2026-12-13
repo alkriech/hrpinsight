@@ -6,6 +6,7 @@ import { ArrowLeft, CalendarDays, CheckCircle2, MessagesSquare, Send } from 'luc
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Action, Field, api, message } from './app-ui';
+import { BrandMark } from './brand';
 import './public-forms.css';
 
 function PrivacyNote() {
@@ -37,10 +38,7 @@ function Shell({ icon: Icon, eyebrow, title, text, children }: {
   return (
     <div className="public-page">
       <header className="public-topbar">
-        <Link href="/" className="public-brand">
-          <span className="public-brand-mark">HRP</span>
-          <span>Insight</span>
-        </Link>
+        <BrandMark />
         <Link href="/" className="public-back"><ArrowLeft size={16} aria-hidden="true" />Kembali ke beranda</Link>
       </header>
       <main className="public-main">

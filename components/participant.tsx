@@ -7,6 +7,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Progress } from '@/components/ui/progress';
 import { Action, Field, api, message } from './app-ui';
+import { BrandMark } from './brand';
 import { RichLabel } from './rich-editor';
 import { validateAnswers, splitPages, type Question, type Answer } from '@/lib/domain';
 export function MediaView({ formId, mediaId, token }: {
@@ -103,4 +104,4 @@ export function ParticipantPage({ id }: {
 }) { const [form, setForm] = useState<any>(null), [token, setToken] = useState(''), [error, setError] = useState(''); useEffect(() => { const k = new URLSearchParams(window.location.hash.slice(1)).get('k') ?? ''; setToken(k); if (!k) {
     setError('Buka tautan dari penyelenggara.');
     return;
-} api('public/' + id, 'GET', undefined, k).then(setForm).catch(e => setError(message(e))); }, [id]); return <div className="participant-page"><header className="participant-brand"><img src="/images/logo-hrp.jpg" alt="Research & Publication"/><span>HRP Insight</span></header><main className="participant-container">{error ? <div className="receipt-card"><LockKeyhole size={30}/><h1>Formulir belum dapat diakses</h1><p>{error}</p></div> : !form ? null : <ParticipantForm form={form} token={token}/>}</main><footer className="participant-footnote">Research & Publication</footer></div>; }
+} api('public/' + id, 'GET', undefined, k).then(setForm).catch(e => setError(message(e))); }, [id]); return <div className="participant-page"><header className="participant-brand"><BrandMark /><span>Research &amp; Publication</span></header><main className="participant-container">{error ? <div className="receipt-card"><LockKeyhole size={30}/><h1>Formulir belum dapat diakses</h1><p>{error}</p></div> : !form ? null : <ParticipantForm form={form} token={token}/>}</main><footer className="participant-footnote">Research & Publication</footer></div>; }
