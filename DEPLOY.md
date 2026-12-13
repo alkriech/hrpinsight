@@ -35,7 +35,7 @@
 
 ## After going live
 - Log in, replace the temporary password, enable the authenticator (Account settings) for every admin. There are no recovery codes, so store the secret safely.
-- Create a staff account and a participant test form; submit a response from a phone on mobile data; export CSV; check the response appears in the report.
+- Create a Staf HRP account, a Pimpinan account, and a participant test form; submit the form for review, approve it as Pimpinan, submit a response from a phone on mobile data, export CSV as Staf HRP, and check the response appears in the report. Test the report QC submission and approval as well.
 
 ## Operasional otomatis
 - **Pembersihan kedaluwarsa berjalan otomatis** lewat Cloudflare Cron Trigger setiap hari pukul **01.00 WIB** (`0 18 * * *` UTC). Cron ini menghapus respons kedaluwarsa, sesi kedaluwarsa, pembatas laju yang sudah lewat, cache ringkasan untuk kegiatan yang terkena pembersihan, dan cache ringkasan milik kegiatan yang sudah dihapus.

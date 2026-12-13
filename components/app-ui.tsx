@@ -43,7 +43,7 @@ export function Pick({ value, onChange, options, label, disabled = false }: {
 }) { return <Select value={value || '__none'} onValueChange={v => onChange(v === '__none' ? '' : v)} disabled={disabled}><SelectTrigger aria-label={label} className="pick"><SelectValue /></SelectTrigger><SelectContent>{options.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return <SelectItem key={v || '__none'} value={v || '__none'}>{l}</SelectItem>; })}</SelectContent></Select>; }
 export function Status({ value }: {
     value: string;
-}) { const words: Record<string, string> = { draft: 'Draf', published: 'Terbuka', closed: 'Ditutup' }; return <span className={'status status-' + value.toLowerCase()}>{words[value] ?? value}</span>; }
+}) { const words: Record<string, string> = { draft: 'Draf', pending: 'Menunggu review', rejected: 'Ditolak', published: 'Terbuka', closed: 'Ditutup' }; return <span className={'status status-' + value.toLowerCase()}>{words[value] ?? value}</span>; }
 export function Blank({ title, text, icon: Icon = ArrowRight, children }: {
     title: string;
     text: string;

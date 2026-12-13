@@ -1,4 +1,35 @@
 import { z } from 'zod';
+export const ROLES = ['admin', 'staf_hrp', 'pimpinan'] as const;
+export type Role = typeof ROLES[number];
+export const ROLE_LABELS: Record<Role, string> = {
+    admin: 'Administrator',
+    staf_hrp: 'Staf HRP',
+    pimpinan: 'Pimpinan',
+};
+export const ROLE_DESCRIPTIONS: Record<Role, string> = {
+    admin: 'Akses penuh ke seluruh kegiatan, formulir, laporan, akun, dan kebijakan privasi. Dapat menyetujui publikasi dan QC.',
+    staf_hrp: 'Mengelola kegiatan, formulir, template, respons, dan laporan. Publikasi formulir diajukan untuk persetujuan pimpinan.',
+    pimpinan: 'Meninjau seluruh kegiatan, menyetujui atau menolak publikasi formulir, serta melakukan QC respons dan laporan.',
+};
+export const ROLE_RANK: Record<Role, number> = { admin: 3, staf_hrp: 2, pimpinan: 1 };
+export const PUBLIC_REQUEST_ROLE = 'Pengaju';
+export const FORM_STATUSES = ['draft', 'pending', 'published', 'rejected', 'closed'] as const;
+export type FormStatus = typeof FORM_STATUSES[number];
+export const FORM_STATUS_LABELS: Record<FormStatus, string> = {
+    draft: 'Draf',
+    pending: 'Menunggu review',
+    published: 'Terbuka',
+    rejected: 'Ditolak',
+    closed: 'Ditutup',
+};
+export const QC_STATUSES = ['not_requested', 'pending', 'approved', 'rejected'] as const;
+export type QcStatus = typeof QC_STATUSES[number];
+export const QC_STATUS_LABELS: Record<QcStatus, string> = {
+    not_requested: 'Belum diajukan',
+    pending: 'Menunggu QC',
+    approved: 'Disetujui',
+    rejected: 'Ditolak',
+};
 export const PROGRAMS = ['IHT', 'TLC', 'Bootcamp', 'Elevate Class', 'ACCEL', 'Training', 'Kolaborasi', 'Open Class', 'Research Academy', 'Lainnya'] as const;
 export const STATUSES = ['Rencana', 'Berlangsung', 'Selesai', 'Dibatalkan'] as const;
 export const FORM_TYPES = [['kebutuhan', 'Survei Kebutuhan'], ['pretest', 'Pre-test'], ['posttest', 'Post-test'], ['pra_sesi', 'Pra-Sesi'], ['pasca_sesi', 'Pasca-Sesi'], ['evaluasi', 'Evaluasi Kegiatan'], ['tindak_lanjut', 'Tindak Lanjut'], ['lainnya', 'Survei Lainnya']];
@@ -88,6 +119,11 @@ export type FormRecord = {
     response_count: number;
     created_at: string;
     updated_at: string;
+    submitted_by?: string | null;
+    submitted_at?: string | null;
+    reviewed_by?: string | null;
+    reviewed_at?: string | null;
+    review_note?: string;
 };
 export type Member = {
     id: string;
@@ -95,7 +131,7 @@ export type Member = {
     must_change_password?: number;
     totp_enabled?: boolean;
     name: string;
-    role: 'admin' | 'staff' | 'analyst';
+    role: Role;
     active: number;
 };
 export function newQuestion(type = 'short_text'): Question { return { id: crypto.randomUUID(), type: type as Question['type'], label: '', help: '', required: !['section', 'pagebreak'].includes(type), options: ['single_choice', 'multiple_choice'].includes(type) ? ['Opsi 1', 'Opsi 2'] : [], scale: 5, allowOther: false, scored: false, multiCorrect: [], weight: 1 }; }

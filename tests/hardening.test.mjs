@@ -46,9 +46,9 @@ await test('landing links must be http(s): javascript: URLs are rejected and nev
 });
 
 await test('password policy: 12+ chars, not the username, not unchanged',async()=>{
-  const short=await request('members','POST',{username:'shorty',name:'S',password:'abc12345',role:'staff'},{cookie:admin});assert.equal(short.status,400);
-  assert.equal((await request('members','POST',{username:'usernameuser',name:'S',password:'usernameuser',role:'staff'},{cookie:admin})).status,400);
-  assert.equal((await request('members','POST',{username:'staff1',name:'Staf Satu',password:'temp-password-001',role:'staff'},{cookie:admin})).status,201);
+  const short=await request('members','POST',{username:'shorty',name:'S',password:'abc12345',role:'staf_hrp'},{cookie:admin});assert.equal(short.status,400);
+  assert.equal((await request('members','POST',{username:'usernameuser',name:'S',password:'usernameuser',role:'staf_hrp'},{cookie:admin})).status,400);
+  assert.equal((await request('members','POST',{username:'staff1',name:'Staf Satu',password:'temp-password-001',role:'staf_hrp'},{cookie:admin})).status,201);
   let l=await request('login','POST',{username:'staff1',password:'temp-password-001'});assert.equal(l.status,200);const c=cookieOf(l);
   const same=await request('account','POST',{current_password:'temp-password-001',password:'temp-password-001'},{cookie:c});assert.equal(same.status,400);assert.match(same.data.error,/sama/);
   const asName=await request('account','POST',{current_password:'temp-password-001',password:'staff1'},{cookie:c});assert.equal(asName.status,400);
@@ -57,14 +57,14 @@ await test('password policy: 12+ chars, not the username, not unchanged',async()
 
 await test('admins cannot edit or reset their own account through the member endpoints',async()=>{
   const me=(await request('session',undefined,undefined,{cookie:admin})).data.user.id;
-  assert.equal((await request('members/'+me,'PUT',{role:'staff',active:true},{cookie:admin})).status,403);
+  assert.equal((await request('members/'+me,'PUT',{role:'staf_hrp',active:true},{cookie:admin})).status,403);
   assert.equal((await request('members/'+me+'/password','PUT',{password:'another-secret-0001'},{cookie:admin})).status,403);
 });
 
 let tid='',fid='',tmpl='';
 async function loginStaff(username,pw){const l=await request('login','POST',{username,password:pw});assert.equal(l.status,200,JSON.stringify(l.data));return cookieOf(l);}
 await test('templates: only the creator or an admin can delete; form from a template starts at version 1',async()=>{
-  assert.equal((await request('members','POST',{username:'staff2',name:'Staf Dua',password:'temp-password-002',role:'staff'},{cookie:admin})).status,201);
+  assert.equal((await request('members','POST',{username:'staff2',name:'Staf Dua',password:'temp-password-002',role:'staf_hrp'},{cookie:admin})).status,201);
   let c2=await loginStaff('staff2','temp-password-002');c2=cookieOf(await request('account','POST',{current_password:'temp-password-002',password:'second-new-secret-2'},{cookie:c2}));
   const c1=await loginStaff('staff1','a-brand-new-secret-1');
   const mkT=await request('templates','POST',{title:'Template A',type:'evaluasi',questions:[q('a','short_text','Nama')]},{cookie:c1});assert.equal(mkT.status,201);tmpl=mkT.data.id;
@@ -98,7 +98,7 @@ await test('CSV export shows "Lainnya: ..." instead of the internal marker',asyn
 await test('wrong authenticator codes count toward the login lockout',async()=>{
   const {generateTotpSecret}=await import('../.test-build/totp.js');
   const secret=generateTotpSecret();const n=Math.floor(Date.now()/30000);
-  assert.equal((await request('members','POST',{username:'mfauser',name:'MFA',password:'temp-password-003',role:'staff'},{cookie:admin})).status,201);
+  assert.equal((await request('members','POST',{username:'mfauser',name:'MFA',password:'temp-password-003',role:'staf_hrp'},{cookie:admin})).status,201);
   let c=await loginStaff('mfauser','temp-password-003');c=cookieOf(await request('account','POST',{current_password:'temp-password-003',password:'mfa-new-secret-3'},{cookie:c}));
   assert.equal((await request('mfa/enable','POST',{secret,otp:await totpCode(secret,n)},{cookie:c})).status,200);
   let last;for(let i=0;i<7;i++)last=await request('login','POST',{username:'mfauser',password:'mfa-new-secret-3',otp:'000000'},{headers:{'cf-connecting-ip':'203.0.113.9'}});
@@ -165,12 +165,12 @@ await test('bulk archive handles more than the D1 parameter limit',async()=>{
   assert.equal(count.n,101);
 });
 
-await test('analysts may request summaries and the endpoint is rate-limited',async()=>{
+await test('pimpinan may request summaries and the endpoint is rate-limited',async()=>{
   await request('reauth','POST',{password},{cookie:admin});
-  const created=await request('members','POST',{username:'analyst1',name:'Analis',password:'analyst-temp-0001',role:'analyst'},{cookie:admin});
+  const created=await request('members','POST',{username:'pimpinan1',name:'Pimpinan',password:'analyst-temp-0001',role:'pimpinan'},{cookie:admin});
   assert.equal(created.status,201,JSON.stringify(created.data));
   assert.equal((await request('trainings/'+tid+'/members','PUT',{member_ids:[created.data.id]},{cookie:admin})).status,200);
-  let ca=await loginStaff('analyst1','analyst-temp-0001');
+  let ca=await loginStaff('pimpinan1','analyst-temp-0001');
   ca=cookieOf(await request('account','POST',{current_password:'analyst-temp-0001',password:'analyst-final-0001'},{cookie:ca}));
   let last;
   for(let i=0;i<6;i++)last=await request('trainings/'+tid+'/summary','POST',{force:true},{cookie:ca});
@@ -190,12 +190,10 @@ await test('templates can only be edited by their creator or an admin',async()=>
   assert.equal((await request('templates/'+made.data.id,'DELETE',undefined,{cookie:admin})).status,200);
 });
 
-await test('reading responses requires recent confirmation',async()=>{
+await test('reading responses does not require recent confirmation',async()=>{
   await request('reauth','POST',{password},{cookie:admin});
   const me=(await request('session',undefined,undefined,{cookie:admin})).data.user.id;
   db.prepare('UPDATE sessions SET reauth_at=? WHERE member_id=?').run(Date.now()-10*60000,me);
-  assert.equal((await request('forms/'+fid+'/responses',undefined,undefined,{cookie:admin})).status,428);
-  assert.equal((await request('reauth','POST',{password},{cookie:admin})).status,200);
   const ok=await request('forms/'+fid+'/responses',undefined,undefined,{cookie:admin});
   assert.equal(ok.status,200);
   assert.ok(ok.data.responses.length>=1);
