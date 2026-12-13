@@ -14,9 +14,7 @@
 .landing-page .landing-header{position:fixed;top:10px;left:0;width:100%;z-index:40}
 .landing-page .landing-header-inner{min-height:68px;display:flex;align-items:center;gap:32px;padding:11px 20px;border:1px solid transparent;border-radius:16px;transition:background .25s ease,border-color .25s ease,box-shadow .25s ease}
 .landing-page .landing-header-scrolled .landing-header-inner{background:#ffffffed;border-color:#e5e9f0;box-shadow:0 4px 20px #24345a08;backdrop-filter:blur(16px)}
-.landing-page .landing-brand{flex-shrink:0;color:var(--landing-ink);font-size:1.6rem}
-.landing-page .landing-brand>span:not(.brand-square){color:var(--landing-ink)}
-.landing-page .landing-brand .brand-square{background:var(--landing-blue)}
+.landing-page .landing-brand{flex-shrink:0}
 .landing-page .landing-nav{margin-inline:auto;display:flex;align-items:center;gap:30px}
 .landing-page .landing-nav a{color:#38465e;font-size:.875rem;font-weight:500;padding-block:10px;transition:color .2s ease}
 .landing-page .landing-header-login{min-height:42px;padding:9px 18px;font-size:.875rem}
@@ -141,7 +139,6 @@
 .landing-page .landing-nav{gap:19px}
 .landing-page .landing-nav a{font-size:.8125rem}
 .landing-page .landing-header-inner{gap:20px;padding-inline:15px}
-.landing-page .landing-brand{font-size:1.4rem}
 .landing-page .landing-section{padding-block:75px}
 .landing-page .landing-split{grid-template-columns:1fr;gap:40px}
 .landing-page .landing-section-copy{max-width:38rem}

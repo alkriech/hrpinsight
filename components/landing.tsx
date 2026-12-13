@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from './app-ui';
+import { BrandMark } from './brand';
 import './landing.css';
 
 type Landing = { name: string; request_url: string; feedback_url: string };
@@ -91,9 +92,7 @@ export default function LandingPage() {
       <a className="landing-skip" href="#landing-main">Lewati ke konten</a>
       <header className={`landing-header${scrolled ? ' landing-header-scrolled' : ''}`}>
         <div className="landing-container landing-header-inner">
-          <Link className="wordmark landing-brand" href="/" aria-label="HRP Insight, beranda">
-            hrp<span>insight</span><span className="brand-square" aria-hidden="true" />
-          </Link>
+          <BrandMark className="landing-brand" />
           <nav className="landing-nav" aria-label="Navigasi utama">
             <a href="#formulir">Formulir layanan</a><a href="#workspace">Workspace</a><a href="#privasi">Privasi</a>
           </nav>
@@ -219,7 +218,7 @@ export default function LandingPage() {
         <div className="landing-container">
           <div className="landing-footer-top">
             <div className="landing-footer-brand">
-              <Link className="wordmark landing-brand" href="/" aria-label="HRP Insight, beranda">hrp<span>insight</span><span className="brand-square" aria-hidden="true" /></Link>
+              <BrandMark className="landing-brand" />
               <p>Pengelolaan kegiatan dan<br />evaluasi pelatihan HRP.</p>
               <img src="/images/logo-hrp.jpg" alt="HAFECS Research & Publication" width={125} height={60} />
             </div>
