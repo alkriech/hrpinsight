@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { PROGRAMS, STATUSES, FORM_TYPES, TRAINING_EXPORT_COLUMNS, trainingExportRecord, cleanQuestions, publicQuestions, validateAnswers, computeScore, normalize, csv, csvCell, mean, type Question, type Training } from './domain';
+import { PROGRAMS, STATUSES, FORM_TYPES, TRAINING_EXPORT_COLUMNS, trainingExportRecord, cleanQuestions, publicQuestions, validateAnswers, computeScore, normalize, csv, csvCell, mean, ROLES, type Question, type Training } from './domain';
 import { encrypt, decrypt, sha256, keyedHash, randomToken, readJson, requireMutationOrigin, secureResponse, HttpError, fail } from './security';
 import { hashPassword, verifyPassword } from './password';
 export type AppEnv = {
@@ -147,17 +147,23 @@ export function createService(env: AppEnv) {
         fail(401, 'Masuk untuk melanjutkan.'); return u; }
     const requireAdmin = (u: any) => { if (u.role !== 'admin')
         fail(403, 'Hanya admin yang dapat melakukan ini.'); };
-    const requireEditor = (u: any) => { if (u.role === 'analyst')
-        fail(403, 'Akun analis hanya dapat membaca hasil agregat.'); if (u.must_change_password)
+    const requireEditor = (u: any) => { if (!['admin', 'staf_hrp'].includes(u.role))
+        fail(403, 'Hanya Staf HRP dan admin yang dapat mengubah data ini.'); if (u.must_change_password)
+        fail(403, 'Ganti sandi sementara.'); };
+    const requireReviewer = (u: any) => { if (!['admin', 'pimpinan'].includes(u.role))
+        fail(403, 'Hanya Pimpinan dan admin yang dapat meninjau atau menyetujui.'); if (u.must_change_password)
+        fail(403, 'Ganti sandi sementara.'); };
+    const requireDataAccess = (u: any) => { if (!['admin', 'staf_hrp', 'pimpinan'].includes(u.role))
+        fail(403, 'Akun ini tidak memiliki akses ke data respons.'); if (u.must_change_password)
         fail(403, 'Ganti sandi sementara.'); };
     const requireRecent = (u: any) => { if (u.reauth_at < Date.now() - 5 * 60000)
         fail(428, 'Konfirmasikan sandi untuk melanjutkan.'); };
     async function trainingAccess(u: any, trainingId: string) { const t = await one('SELECT * FROM trainings WHERE id=?', trainingId); if (!t)
-        fail(404, 'Kegiatan tidak ditemukan.'); if (u.role !== 'admin' && t.created_by !== u.id && !await one('SELECT 1 FROM training_members WHERE training_id=? AND member_id=?', trainingId, u.id))
+        fail(404, 'Kegiatan tidak ditemukan.'); if (u.role !== 'admin' && u.role !== 'pimpinan' && t.created_by !== u.id && !await one('SELECT 1 FROM training_members WHERE training_id=? AND member_id=?', trainingId, u.id))
         fail(404, 'Kegiatan tidak ditemukan.'); return t; }
     async function formAccess(u: any, formId: string) { const f = await one('SELECT * FROM forms WHERE id=?', formId); if (!f)
         fail(404, 'Formulir tidak ditemukan.'); await trainingAccess(u, f.training_id); return f; }
-    async function formData(f: any, withShare = false, analyst = false) { const { questions_json, share_hash, share_cipher, ...rest } = f; return { ...rest, questions: analyst ? publicQuestions(JSON.parse(questions_json)) : JSON.parse(questions_json), ...(withShare ? { share_code: await decrypt(env.DATA_KEY, share_cipher, 'share:' + f.id) } : {}) }; }
+    async function formData(f: any, withShare = false) { const { questions_json, share_hash, share_cipher, ...rest } = f; return { ...rest, questions: JSON.parse(questions_json), ...(withShare ? { share_code: await decrypt(env.DATA_KEY, share_cipher, 'share:' + f.id) } : {}) }; }
     async function newForm(u: any, trainingId: string, b: any, source?: any) { await trainingAccess(u, trainingId); const title = z.string().trim().min(1).max(200).parse(b.title); const type = z.enum(FORM_TYPES.map(x => x[0]) as [
         string,
         ...string[]
@@ -269,7 +275,9 @@ export function createService(env: AppEnv) {
         };
     }
     async function report(u: any, trainingId: string, preId?: string | null, postId?: string | null) {
-        return (await computeReport(u, trainingId, preId, postId)).report;
+        const data = (await computeReport(u, trainingId, preId, postId)).report;
+        const qc = await one(`SELECT q.*, rb.name AS reviewer_name, rq.name AS requester_name FROM report_qc q LEFT JOIN members rb ON rb.id=q.reviewed_by LEFT JOIN members rq ON rq.id=q.requested_by WHERE q.training_id=?`, trainingId);
+        return { ...data, qc: qc ? { status: qc.status, note: qc.note, requested_by_name: qc.requester_name ?? '', requested_at: qc.requested_at, reviewed_by_name: qc.reviewer_name ?? '', reviewed_at: qc.reviewed_at } : { status: 'not_requested', note: '', requested_by_name: '', requested_at: null, reviewed_by_name: '', reviewed_at: null } };
     }
 
     function pct(n: number, total: number) { return total ? Math.round(n / total * 1000) / 10 : 0; }
@@ -450,7 +458,7 @@ export function createService(env: AppEnv) {
     }
     type TrainingWhere = { sql: string; params: unknown[] };
     function accessClause(u: any): TrainingWhere {
-        if (u.role === 'admin')
+        if (u.role === 'admin' || u.role === 'pimpinan')
             return { sql: '', params: [] };
         return { sql: '(t.created_by=? OR EXISTS (SELECT 1 FROM training_members tm WHERE tm.training_id=t.id AND tm.member_id=?))', params: [u.id, u.id] };
     }
@@ -828,6 +836,12 @@ export function createService(env: AppEnv) {
         }
         if (parts[0] === 'mfa')
             return mfa(request, u, parts, method);
+        if (parts[0] === 'reviews' && method === 'GET') {
+            requireReviewer(u);
+            const pendingForms = await all(`SELECT f.id,f.title,f.type,f.status,f.training_id,f.submitted_at,f.review_note,t.name AS training_name,m.name AS submitted_by_name FROM forms f JOIN trainings t ON t.id=f.training_id LEFT JOIN members m ON m.id=f.submitted_by WHERE f.status='pending' ORDER BY f.submitted_at ASC`);
+            const pendingReports = await all(`SELECT q.training_id,q.status,q.note,q.requested_at,t.name AS training_name,m.name AS requested_by_name FROM report_qc q JOIN trainings t ON t.id=q.training_id LEFT JOIN members m ON m.id=q.requested_by WHERE q.status='pending' ORDER BY q.requested_at ASC`);
+            return json({ forms: pendingForms, reports: pendingReports });
+        }
         if (parts[0] === 'trainings') {
             if (parts.length === 1 && method === 'GET')
                 return json(await trainingList(u, url));
@@ -856,7 +870,7 @@ export function createService(env: AppEnv) {
             if (parts.length === 2 && method === 'GET') {
                 const fs = await all('SELECT f.*,(SELECT COUNT(*) FROM responses r WHERE r.form_id=f.id AND r.expires_at>?) AS response_count FROM forms f WHERE f.training_id=? ORDER BY f.created_at', now(), tid);
                 const creator = await one('SELECT name,username FROM members WHERE id=?', t.created_by);
-                return json({ training: { ...t, banner: !!t.banner, archived: !!t.archived, creator_name: creator?.name ?? '', creator_username: creator?.username ?? '', details: JSON.parse(t.details_json), details_json: undefined }, forms: await Promise.all(fs.map((f: any) => formData(f, false, u.role === 'analyst'))), member_ids: (await all('SELECT member_id FROM training_members WHERE training_id=?', tid)).map((r: any) => r.member_id) });
+                return json({ training: { ...t, banner: !!t.banner, archived: !!t.archived, creator_name: creator?.name ?? '', creator_username: creator?.username ?? '', details: JSON.parse(t.details_json), details_json: undefined }, forms: await Promise.all(fs.map((f: any) => formData(f))), member_ids: (await all('SELECT member_id FROM training_members WHERE training_id=?', tid)).map((r: any) => r.member_id) });
             }
             if (parts[2] === 'report' && method === 'GET')
                 return json(await report(u, tid, url.searchParams.get('pre'), url.searchParams.get('post')));
@@ -864,6 +878,28 @@ export function createService(env: AppEnv) {
                 const b = await body().catch(() => ({}));
                 await rate('summary:' + u.id, 5, 600);
                 return json(await generateSummary(u, tid, url.searchParams.get('pre'), url.searchParams.get('post'), !!b.force));
+            }
+            if (parts[2] === 'qc' && parts[3] === 'submit' && method === 'POST') {
+                requireEditor(u);
+                const time = now();
+                await run(`INSERT INTO report_qc (training_id,status,note,requested_by,requested_at,updated_at) VALUES (?,'pending','',?,?,?) ON CONFLICT(training_id) DO UPDATE SET status='pending',note='',requested_by=excluded.requested_by,requested_at=excluded.requested_at,reviewed_by=NULL,reviewed_at=NULL,updated_at=excluded.updated_at`, tid, u.id, time, time);
+                await log(u, 'report.qc_submit', tid);
+                return json({ ok: true });
+            }
+            if (parts[2] === 'qc' && parts.length === 3 && method === 'POST') {
+                requireReviewer(u);
+                const b = await body();
+                const decision = z.enum(['approved', 'rejected']).parse(b.decision);
+                const note = z.string().trim().max(1000).default('').parse(b.note ?? '');
+                if (decision === 'rejected' && note.length < 5)
+                    fail(400, 'Catatan penolakan QC minimal 5 karakter.');
+                const qc = await one('SELECT status FROM report_qc WHERE training_id=?', tid);
+                if (qc?.status !== 'pending')
+                    fail(409, 'Laporan tidak sedang menunggu QC.');
+                const time = now();
+                await run('UPDATE report_qc SET status=?,note=?,reviewed_by=?,reviewed_at=?,updated_at=? WHERE training_id=?', decision, note, u.id, time, time, tid);
+                await log(u, decision === 'approved' ? 'report.qc_approve' : 'report.qc_reject', tid, note.slice(0, 200));
+                return json({ ok: true });
             }
             if (parts[2] === 'banner') {
                 const media = t.banner ? JSON.parse(t.banner) as { key: string; mime: string; size: number } : null;
@@ -962,18 +998,18 @@ export function createService(env: AppEnv) {
         }
         if (parts[0] === 'forms') {
             if (parts.length === 1 && method === 'GET') {
-                const rows = await all(`SELECT f.*,t.name AS training_name,(SELECT COUNT(*) FROM responses r WHERE r.form_id=f.id AND r.expires_at>?) AS response_count FROM forms f JOIN trainings t ON t.id=f.training_id WHERE ?='admin' OR t.created_by=? OR EXISTS (SELECT 1 FROM training_members tm WHERE tm.training_id=t.id AND tm.member_id=?) ORDER BY f.updated_at DESC`, now(), u.role, u.id, u.id);
-                return json({ forms: await Promise.all(rows.map((f: any) => formData(f, false, u.role === 'analyst'))) });
+                const rows = await all(`SELECT f.*,t.name AS training_name,(SELECT COUNT(*) FROM responses r WHERE r.form_id=f.id AND r.expires_at>?) AS response_count FROM forms f JOIN trainings t ON t.id=f.training_id WHERE ? IN ('admin','pimpinan') OR t.created_by=? OR EXISTS (SELECT 1 FROM training_members tm WHERE tm.training_id=t.id AND tm.member_id=?) ORDER BY f.updated_at DESC`, now(), u.role, u.id, u.id);
+                return json({ forms: await Promise.all(rows.map((f: any) => formData(f))) });
             }
             const fid = parts[1], f = await formAccess(u, fid);
             if (parts.length === 2 && method === 'GET') {
-                const data = await formData(f, u.role !== 'analyst');
-                if (u.role === 'analyst')
-                    data.questions = publicQuestions(data.questions);
+                const data = await formData(f, u.role !== 'pimpinan');
                 return json({ form: data });
             }
             if (parts.length === 2 && method === 'PUT') {
                 requireEditor(u);
+                if (u.role !== 'admin' && ['pending', 'published', 'closed'].includes(f.status))
+                    fail(409, f.status === 'pending' ? 'Formulir sedang menunggu review. Tarik pengajuan sebelum mengubah.' : 'Formulir sudah terbit. Duplikat formulir untuk membuat versi baru.');
                 const b = await body();
                 let qs: Question[];
                 try {
@@ -1007,18 +1043,73 @@ export function createService(env: AppEnv) {
                 return json(await newForm(u, f.training_id, { title: f.title + ' (salinan)', type: f.type }, { ...f, questions: JSON.parse(f.questions_json).map((q: Question) => ({ ...q, mediaId: undefined })) }), 201);
             }
             if (parts[2] === 'status' && method === 'POST') {
-                requireEditor(u);
                 const b = await body();
                 const status = z.enum(['draft', 'published', 'closed']).parse(b.status);
                 if (status === 'published') {
+                    requireReviewer(u);
+                    if (u.role !== 'admin' && f.status !== 'pending')
+                        fail(409, 'Formulir harus diajukan untuk review sebelum diterbitkan.');
                     const qs = cleanQuestions(JSON.parse(f.questions_json));
                     if (!qs.some(q => !['section', 'pagebreak'].includes(q.type)))
                         fail(400, 'Tambahkan setidaknya satu pertanyaan.');
                     if (f.expires_at && f.expires_at <= now())
                         fail(400, 'Perbarui batas waktu sebelum membuka formulir.');
+                    const time = now();
+                    await run('UPDATE forms SET status=?,reviewed_by=?,reviewed_at=?,review_note=?,updated_at=? WHERE id=?', 'published', u.id, time, '', time, fid);
+                    await log(u, 'form.published', fid);
+                    return json({ ok: true });
                 }
-                await run('UPDATE forms SET status=?,updated_at=? WHERE id=?', status, now(), fid);
-                await log(u, 'form.' + status, fid);
+                if (status === 'closed') {
+                    if (!['admin', 'staf_hrp', 'pimpinan'].includes(u.role))
+                        fail(403, 'Akun ini tidak dapat menutup formulir.');
+                    if (u.must_change_password)
+                        fail(403, 'Ganti sandi sementara.');
+                    if (f.status !== 'published')
+                        fail(409, 'Hanya formulir yang sedang terbit dapat ditutup.');
+                    await run('UPDATE forms SET status=?,updated_at=? WHERE id=?', 'closed', now(), fid);
+                    await log(u, 'form.closed', fid);
+                    return json({ ok: true });
+                }
+                requireEditor(u);
+                if (f.status !== 'pending')
+                    fail(409, 'Hanya pengajuan yang menunggu review dapat ditarik.');
+                await run('UPDATE forms SET status=?,submitted_by=NULL,submitted_at=NULL,reviewed_by=NULL,reviewed_at=NULL,review_note=?,updated_at=? WHERE id=?', 'draft', '', now(), fid);
+                await log(u, 'form.submit_withdraw', fid);
+                return json({ ok: true });
+            }
+            if (parts[2] === 'submit-review' && method === 'POST') {
+                requireEditor(u);
+                if (!['draft', 'rejected', 'closed'].includes(f.status))
+                    fail(409, 'Formulir ini tidak dapat diajukan untuk review.');
+                const qs = cleanQuestions(JSON.parse(f.questions_json));
+                if (!qs.some(q => !['section', 'pagebreak'].includes(q.type)))
+                    fail(400, 'Tambahkan setidaknya satu pertanyaan.');
+                if (f.expires_at && f.expires_at <= now())
+                    fail(400, 'Perbarui batas waktu sebelum mengajukan review.');
+                const time = now();
+                await run('UPDATE forms SET status=?,submitted_by=?,submitted_at=?,reviewed_by=NULL,reviewed_at=NULL,review_note=?,updated_at=? WHERE id=?', 'pending', u.id, time, '', time, fid);
+                await log(u, 'form.submit_review', fid);
+                return json({ ok: true });
+            }
+            if (parts[2] === 'review' && method === 'POST') {
+                requireReviewer(u);
+                const b = await body();
+                const decision = z.enum(['approved', 'rejected']).parse(b.decision);
+                const note = z.string().trim().max(1000).default('').parse(b.note ?? '');
+                if (f.status !== 'pending')
+                    fail(409, 'Formulir tidak sedang menunggu review.');
+                if (decision === 'rejected' && note.length < 5)
+                    fail(400, 'Catatan penolakan minimal 5 karakter.');
+                if (decision === 'approved') {
+                    const qs = cleanQuestions(JSON.parse(f.questions_json));
+                    if (!qs.some(q => !['section', 'pagebreak'].includes(q.type)))
+                        fail(400, 'Tambahkan setidaknya satu pertanyaan.');
+                    if (f.expires_at && f.expires_at <= now())
+                        fail(400, 'Perbarui batas waktu sebelum menerbitkan formulir.');
+                }
+                const time = now(), status = decision === 'approved' ? 'published' : 'rejected';
+                await run('UPDATE forms SET status=?,reviewed_by=?,reviewed_at=?,review_note=?,updated_at=? WHERE id=?', status, u.id, time, note, time, fid);
+                await log(u, decision === 'approved' ? 'form.approve' : 'form.reject', fid, note.slice(0, 300));
                 return json({ ok: true });
             }
             if (parts[2] === 'rotate-link' && method === 'POST') {
@@ -1037,10 +1128,8 @@ export function createService(env: AppEnv) {
                 return json({ id: tid }, 201);
             }
             if (parts[2] === 'responses') {
-                if (u.role === 'analyst')
-                    fail(403, 'Analis hanya untuk laporan agregat.');
+                requireDataAccess(u);
                 if (method === 'GET') {
-                    requireRecent(u);
                     const rows = await rawResponses(f);
                     await log(u, 'responses.read', fid);
                     return json({ responses: rows, questions: JSON.parse(f.questions_json), limit: 5000 });
@@ -1049,7 +1138,6 @@ export function createService(env: AppEnv) {
                 const response = await one('SELECT * FROM responses WHERE id=? AND form_id=?', rid, fid);
                 if (!response)
                     fail(404, 'Respons tidak ditemukan.');
-                requireEditor(u);
                 if (method === 'DELETE') {
                     requireAdmin(u);
                     requireRecent(u);
@@ -1058,6 +1146,8 @@ export function createService(env: AppEnv) {
                     return json({ ok: true });
                 }
                 if (method === 'PUT') {
+                    if (u.must_change_password)
+                        fail(403, 'Ganti sandi sementara.');
                     const b = await body();
                     const reason = z.string().trim().min(5).max(500).parse(b.reason);
                     await db.batch([stmt('UPDATE responses SET excluded=?,exclusion_reason=? WHERE id=? AND form_id=?', b.excluded ? 1 : 0, reason, rid, fid), auditStmt(u, b.excluded ? 'response.exclude' : 'response.restore', rid, 'Keputusan kualitas data disimpan')]);
@@ -1066,8 +1156,8 @@ export function createService(env: AppEnv) {
                 }
             }
             if (parts[2] === 'export' && method === 'POST') {
-                if (u.role === 'analyst')
-                    fail(403, 'Ekspor respons dibatasi untuk petugas kegiatan.');
+                if (!['admin', 'staf_hrp'].includes(u.role))
+                    fail(403, 'Ekspor respons hanya untuk Staf HRP dan admin.');
                 requireRecent(u);
                 const rows = await rawResponses(f);
                 const qs: Question[] = JSON.parse(f.questions_json).filter((q: Question) => !['section', 'pagebreak'].includes(q.type));
@@ -1119,7 +1209,7 @@ export function createService(env: AppEnv) {
             if (method === 'GET') {
                 const custom = await all('SELECT * FROM templates ORDER BY created_at DESC');
                 const collection = custom.map((t: any) => ({ ...t, questions: JSON.parse(t.questions_json), questions_json: undefined, builtin: false }));
-                return json({ templates: collection.map((t: any) => u.role === 'analyst' ? { ...t, questions: publicQuestions(t.questions) } : t) });
+                return json({ templates: collection.map((t: any) => u.role === 'pimpinan' ? { ...t, questions: publicQuestions(t.questions) } : t) });
             }
             if (method === 'POST' && parts.length === 1) {
                 requireEditor(u);
@@ -1174,7 +1264,7 @@ export function createService(env: AppEnv) {
                 const c = credentials.parse(b);
                 assertPassword(c.password, c.username);
                 const name = z.string().trim().min(1).max(100).parse(b.name);
-                const role = z.enum(['admin', 'staff', 'analyst']).parse(b.role);
+                const role = z.enum(ROLES).parse(b.role);
                 const mid = id();
                 if (await one('SELECT 1 FROM members WHERE username=?', c.username))
                     fail(409, 'Username sudah digunakan.');
@@ -1196,7 +1286,7 @@ export function createService(env: AppEnv) {
                 return json({ ok: true });
             }
             if (method === 'PUT') {
-                const role = z.enum(['admin', 'staff', 'analyst']).parse(b.role);
+                const role = z.enum(ROLES).parse(b.role);
                 const active = z.boolean().parse(b.active);
                 if (target.role === 'admin' && (role !== 'admin' || !active) && !await one("SELECT 1 FROM members WHERE role='admin' AND active=1 AND id<>?", mid))
                     fail(409, 'Harus ada setidaknya satu administrator aktif.');

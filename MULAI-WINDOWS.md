@@ -34,7 +34,7 @@ Untuk melihat aplikasi dengan data contoh kegiatan, formulir, respons, template,
 npm run seed:dummy
 ```
 
-Perintah ini menghapus dan menyusun ulang data bisnis lokal (kegiatan, formulir, respons, template, Bantuan & Masukan, audit) lalu mengisi sekitar 15 kegiatan, 29 formulir, dan ribuan respons contoh yang deterministik. Tidak ada akun demo tambahan yang dibuat: akun yang ada (`hrportal-admin`, `hrportal-ira`) tetap berlaku dengan sandi tidak berubah dan akun ber-role staf diberi akses semua kegiatan contoh. Data contoh hanya ditulis ke database lokal; situs online tidak pernah menerima data contoh. Setelah seed, jalankan `npm run dev` seperti biasa.
+Perintah ini menghapus dan menyusun ulang data bisnis lokal (kegiatan, formulir, respons, template, Bantuan & Masukan, audit) lalu mengisi sekitar 15 kegiatan, 29 formulir, dan ribuan respons contoh yang deterministik. Tidak ada akun demo tambahan yang dibuat: akun yang ada (`hrportal-admin`, `hrportal-ira`) tetap berlaku dengan sandi tidak berubah dan akun ber-role Staf HRP (`staf_hrp`) diberi akses semua kegiatan contoh. Data contoh hanya ditulis ke database lokal; situs online tidak pernah menerima data contoh. Setelah seed, jalankan `npm run dev` seperti biasa.
 
 Sandi minimal 12 karakter. Perintah `npm run build` memerlukan bash dan GNU timeout (Git Bash/WSL); di CMD Windows gunakan `npm run build:local`.
 

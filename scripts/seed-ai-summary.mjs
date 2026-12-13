@@ -92,7 +92,7 @@ try {
   const bannerJson = JSON.stringify({ key: bannerKey, mime: 'image/png', size: bannerBytes.length });
 
   await db.prepare('INSERT INTO trainings (id,name,program,status,start_date,end_date,location,facilitator,details_json,created_by,created_at,updated_at,banner) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(tid, trainingName, 'TLC', 'Selesai', start, end, 'Daring - Zoom', 'Tim Fasilitator HRP', JSON.stringify(details), admin.id, created, created, bannerJson).run();
-  for (const m of existingMembers) { if (m.role === 'staff') { try { await db.prepare('INSERT INTO training_members (training_id,member_id) VALUES (?,?)').bind(tid, m.id).run(); } catch {} } }
+  for (const m of existingMembers) { if (m.role === 'staf_hrp') { try { await db.prepare('INSERT INTO training_members (training_id,member_id) VALUES (?,?)').bind(tid, m.id).run(); } catch {} } }
 
   const fid = randomUUID();
   const token = randomToken();

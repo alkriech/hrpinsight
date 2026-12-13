@@ -419,7 +419,7 @@ try {
       if (m && !assigned.has(m.id)) { assigned.add(m.id); stmts.push(db.prepare('INSERT INTO training_members (training_id,member_id) VALUES (?,?)').bind(tid, m.id)); }
     }
     for (const m of Object.values(byUsername)) {
-      if (m.role === 'staff' && !assigned.has(m.id)) { assigned.add(m.id); stmts.push(db.prepare('INSERT INTO training_members (training_id,member_id) VALUES (?,?)').bind(tid, m.id)); }
+      if (m.role === 'staf_hrp' && !assigned.has(m.id)) { assigned.add(m.id); stmts.push(db.prepare('INSERT INTO training_members (training_id,member_id) VALUES (?,?)').bind(tid, m.id)); }
     }
 
     let seedOff = 0;

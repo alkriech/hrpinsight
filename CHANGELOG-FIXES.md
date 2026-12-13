@@ -35,7 +35,7 @@ Review scope: all backend code (`lib/*`, `app/api`, `worker`, schema, scripts) r
 
 ## Packaging
 - Removed one-off `scripts/_once-rename.mjs` (it overwrote the workspace name and privacy notice if run), stale `dist/`, `.next/`, `.test-build/`, `.sites-runtime/` logs, `tsbuildinfo`, `node_modules`.
-- `npm test` now runs typecheck + 32 tests; added `npm run build:local` (works in Windows CMD).
+- `npm test` now runs typecheck + 47 tests; added `npm run build:local` (works in Windows CMD).
 - Original `.git` kept (single commit, no credentials in config or history).
 
 ## Batch D — dependency and CSP upgrades
@@ -45,8 +45,15 @@ Review scope: all backend code (`lib/*`, `app/api`, `worker`, schema, scripts) r
 - `npm audit` now reports **0 critical, 1 high, 4 moderate** (was 3 critical / 18 high). The remaining high is Vite's dev server on Windows (`launch-editor`/`fs.deny`); all remaining moderates are dev-only tooling in `drizzle-kit`'s esbuild chain. Neither ships in the production Worker.
 - One local build caveat: `vite@8.4.2`'s `rolldown@1.4.0` native binding is blocked by Windows Application Control on the build machine, so this branch pins `vite@8.0.13` (its advisories are dev-server only). CI/Linux can bump to 8.4.2 when the policy allows.
 
+## Role hierarchy, publish approval, and report QC
+- Roles are now **admin > Staf HRP (`staf_hrp`) > Pimpinan (`pimpinan`) > Pengaju**. Migration `0007_roles_review_qc.sql` maps old `staff` accounts to `staf_hrp` and `analyst` accounts to `pimpinan`. Pengaju remains the public requester without an account.
+- Training and form publication now uses a review flow: `draft -> pending -> published`, with `rejected` (revision required) and `closed`. Staf HRP submits a form for review and can withdraw it back to draft or close a published form; Pimpinan approves/rejects with a mandatory note; admin can publish directly.
+- Pimpinan can read all trainings, inspect full form questions (including answer keys) for review, view and exclude responses for QC, and view reports. Pimpinan cannot edit forms/trainings, import or archive trainings, delete responses, or export CSV.
+- Report QC is a non-blocking marker stored in `report_qc` (`pending`, `approved`, `rejected`). Reports and exports remain usable while QC is pending or rejected.
+- Added the **Review & QC** page for pending form publications and report QC, plus audit events `form.submit_review`, `form.submit_withdraw`, `form.approve`, `form.reject`, `form.closed`, `report.qc_submit`, `report.qc_approve`, and `report.qc_reject`.
+
 ## Verified
-`tsc` clean · 46/46 tests · `test:local` passes · production build succeeds (`vinext build`, cron trigger present in `dist/server/wrangler.json`) · real dev server smoke test (pages 200, bad login rejected, session cookie flags, cross-origin POST blocked, security headers + CSP present).
+`tsc` clean · 47/47 tests · `test:local` passes · production build succeeds (`vinext build`, cron trigger present in `dist/server/wrangler.json`) · real dev server smoke test (pages 200, bad login rejected, session cookie flags, cross-origin POST blocked, security headers + CSP present).
 
 ## Known limitations (not changed)
 - Reports aggregate up to 50,000 responses per form; the per-response detail table and CSV export still refuse more than 5,000 per form.
