@@ -311,3 +311,46 @@ await test('health endpoint answers without exposing configuration',async()=>{
   assert.deepEqual(Object.keys(r.data).sort(),['ok','service','time']);
   assert.equal(r.data.ok,true);
 });
+
+await test('public request and feedback forms reach the staff inbox only',async()=>{
+  const staffPass='inbox-staff-secret-771', leadPass='inbox-lead-secret-992';
+  assert.equal((await request('members','POST',{username:'inbox-staff',name:'Staf Inbox',password:staffPass,role:'staf_hrp'},{cookie:admin})).status,201);
+  assert.equal((await request('members','POST',{username:'inbox-lead',name:'Pimpinan Inbox',password:leadPass,role:'pimpinan'},{cookie:admin})).status,201);
+  let staffCookie=cookieOf(await request('login','POST',{username:'inbox-staff',password:staffPass}));
+  let leadCookie=cookieOf(await request('login','POST',{username:'inbox-lead',password:leadPass}));
+  const staffChanged=await request('account','POST',{current_password:staffPass,password:'inbox-staff-final-771'},{cookie:staffCookie});
+  assert.equal(staffChanged.status,200);
+  staffCookie=cookieOf(staffChanged);
+  const leadChanged=await request('account','POST',{current_password:leadPass,password:'inbox-lead-final-992'},{cookie:leadCookie});
+  assert.equal(leadChanged.status,200);
+  leadCookie=cookieOf(leadChanged);
+
+  const requestPayload={name:'Budi',unit:'SDM',position:'Kepala Unit',contact:'budi@example.com',topic:'Pelatihan Layanan Publik',participant_count:25,preferred_date:'2027-01-20',reason:'Kami membutuhkan pelatihan untuk meningkatkan kualitas layanan.'};
+  assert.equal((await request('public/request','POST',{...requestPayload,hp:'bot'})).status,400);
+  assert.equal((await request('public/request','POST',{...requestPayload,name:'X'})).status,400);
+  const created=await request('public/request','POST',requestPayload);
+  assert.equal(created.status,201,JSON.stringify(created.data));
+  assert.equal((await request('public/feedback','POST',{message:'Pelatihan sudah bagus, mohon tambah sesi praktik.'})).status,201);
+  assert.equal((await request('public/feedback','POST',{message:'bot',hp:'terisi'})).status,400);
+
+  assert.equal((await request('inbox')).status,401);
+  assert.equal((await request('inbox',undefined,undefined,{cookie:leadCookie})).status,403);
+  const inbox=await request('inbox',undefined,undefined,{cookie:staffCookie});
+  assert.equal(inbox.status,200,JSON.stringify(inbox.data));
+  const item=inbox.data.requests.find(r=>r.topic===requestPayload.topic);
+  assert.ok(item,'request appears in inbox');
+  assert.equal(item.status,'new');
+  assert.equal(inbox.data.feedback.length,1);
+
+  assert.equal((await request('inbox/request/'+item.id,'PUT',{status:'handled'},{cookie:staffCookie})).status,200);
+  const handled=(await request('inbox',undefined,undefined,{cookie:staffCookie})).data.requests.find(r=>r.id===item.id);
+  assert.equal(handled.status,'handled');
+  assert.equal(handled.handled_by_name,'Staf Inbox');
+  assert.equal((await request('inbox/request/'+item.id,'DELETE',undefined,{cookie:leadCookie})).status,403);
+  assert.equal((await request('inbox/request/'+item.id,'DELETE',undefined,{cookie:staffCookie})).status,200);
+  assert.equal((await request('inbox',undefined,undefined,{cookie:staffCookie})).data.requests.some(r=>r.id===item.id),false);
+
+  const feedback=(await request('inbox',undefined,undefined,{cookie:staffCookie})).data.feedback[0];
+  assert.equal((await request('inbox/feedback/'+feedback.id,'PUT',{status:'handled'},{cookie:staffCookie})).status,200);
+  assert.equal((await request('inbox/feedback/'+feedback.id,'PUT',{status:'unknown'},{cookie:staffCookie})).status,400);
+});

@@ -25,6 +25,8 @@ const assertPassword = (password: unknown, username?: string, current?: string) 
         fail(400, 'Sandi baru tidak boleh sama dengan sandi saat ini.'); if (username && (normalized === username.toLowerCase() || normalized.endsWith('123') && normalized === username.toLowerCase() + '123'))
         fail(400, 'Sandi tidak boleh sama dengan username.'); return strongPassword.parse(password); };
 const trainingInput = z.object({ name: z.string().trim().min(1).max(200), program: z.enum(PROGRAMS), status: z.enum(STATUSES), start_date: z.string().max(10).default(''), end_date: z.string().max(10).default(''), location: z.string().max(300).default(''), facilitator: z.string().max(200).default(''), details: z.record(z.string(), z.union([z.string().max(4000), z.number().finite()])).default({}), version: z.number().int().optional() });
+const publicRequestInput = z.object({ name: z.string().trim().min(2, 'Nama minimal 2 karakter.').max(120, 'Nama maksimal 120 karakter.'), unit: z.string().trim().max(150).default(''), position: z.string().trim().max(150).default(''), contact: z.string().trim().min(5, 'Isi email atau nomor WhatsApp yang dapat dihubungi.').max(200), topic: z.string().trim().min(3, 'Tulis topik kegiatan minimal 3 karakter.').max(200), participant_count: z.number().int().min(1, 'Jumlah peserta minimal 1.').max(100000).nullable().optional(), preferred_date: z.string().trim().max(10).default('').refine(v => !v || /^\d{4}-\d{2}-\d{2}$/.test(v), 'Tanggal usulan tidak valid.'), reason: z.string().trim().min(10, 'Jelaskan kebutuhan minimal 10 karakter.').max(3000, 'Kebutuhan maksimal 3.000 karakter.'), hp: z.string().max(200).optional().default('') });
+const publicFeedbackInput = z.object({ name: z.string().trim().max(120).default(''), contact: z.string().trim().max(200).default(''), training: z.string().trim().max(200).default(''), message: z.string().trim().min(10, 'Tulis masukan minimal 10 karakter.').max(3000, 'Masukan maksimal 3.000 karakter.'), hp: z.string().max(200).optional().default('') });
 const json = (data: unknown, status = 200) => Response.json(data, { status });
 const isHttpUrl = (v: unknown) => { if (typeof v !== 'string' || !v)
     return false; try {
@@ -734,8 +736,28 @@ export function createService(env: AppEnv) {
         }
         if (parts[0] === 'public' && parts[1] === 'landing') {
             await rate('landing:' + (request.headers.get('cf-connecting-ip') ?? 'unknown'), 200, 60);
-            const ws = await one('SELECT name,landing_request_url,landing_feedback_url FROM workspace WHERE id=?', 'hrportal');
-            return json({ name: ws?.name ?? 'HRP Insight', request_url: safeUrl(ws?.landing_request_url), feedback_url: safeUrl(ws?.landing_feedback_url) });
+            const ws = await one('SELECT name,landing_request_url,landing_feedback_url,privacy_notice,privacy_contact FROM workspace WHERE id=?', 'hrportal');
+            return json({ name: ws?.name ?? 'HRP Insight', request_url: safeUrl(ws?.landing_request_url), feedback_url: safeUrl(ws?.landing_feedback_url), privacy_notice: ws?.privacy_notice ?? '', privacy_contact: ws?.privacy_contact ?? '' });
+        }
+        if (parts[0] === 'public' && parts[1] === 'request' && method === 'POST') {
+            await rate('public-request:' + (request.headers.get('cf-connecting-ip') ?? 'unknown'), 10, 3600);
+            const b = await body();
+            if (b?.hp)
+                fail(400, 'Pengiriman gagal. Muat ulang halaman.');
+            const p = publicRequestInput.parse(b);
+            const rid = id(), time = now();
+            await db.batch([stmt('INSERT INTO activity_requests (id,name,unit,position,contact,topic,participant_count,preferred_date,reason,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', rid, p.name, p.unit, p.position, p.contact, p.topic, p.participant_count ?? null, p.preferred_date, p.reason, 'new', time), auditStmt(null, 'request.submit', rid, p.topic.slice(0, 120))]);
+            return json({ ok: true }, 201);
+        }
+        if (parts[0] === 'public' && parts[1] === 'feedback' && method === 'POST') {
+            await rate('public-feedback:' + (request.headers.get('cf-connecting-ip') ?? 'unknown'), 30, 3600);
+            const b = await body();
+            if (b?.hp)
+                fail(400, 'Pengiriman gagal. Muat ulang halaman.');
+            const p = publicFeedbackInput.parse(b);
+            const rid = id(), time = now();
+            await db.batch([stmt('INSERT INTO public_feedback (id,name,contact,training,message,status,created_at) VALUES (?,?,?,?,?,?,?)', rid, p.name, p.contact, p.training, p.message, 'new', time), auditStmt(null, 'feedback.submit', rid, p.training.slice(0, 120))]);
+            return json({ ok: true }, 201);
         }
         if (parts[0] === 'public') {
             const fid = parts[1];
@@ -1293,6 +1315,29 @@ export function createService(env: AppEnv) {
                 await db.batch([stmt('UPDATE members SET role=?,active=? WHERE id=?', role, active ? 1 : 0, mid), stmt('DELETE FROM sessions WHERE member_id=?', mid), auditStmt(u, 'member.update', mid)]);
                 return json({ ok: true });
             }
+        }
+        if (parts[0] === 'inbox' && method === 'GET') {
+            requireEditor(u);
+            const [requests, feedback] = await Promise.all([
+                all('SELECT r.*, m.name AS handled_by_name FROM activity_requests r LEFT JOIN members m ON m.id=r.handled_by ORDER BY r.created_at DESC LIMIT 300'),
+                all('SELECT f.*, m.name AS handled_by_name FROM public_feedback f LEFT JOIN members m ON m.id=f.handled_by ORDER BY f.created_at DESC LIMIT 300'),
+            ]);
+            return json({ requests, feedback });
+        }
+        if (parts[0] === 'inbox' && (method === 'PUT' || method === 'DELETE')) {
+            requireEditor(u);
+            const table = parts[1] === 'request' ? 'activity_requests' : parts[1] === 'feedback' ? 'public_feedback' : null;
+            if (!table)
+                fail(404, 'Data tidak ditemukan.');
+            if (!await one(`SELECT 1 FROM ${table} WHERE id=?`, parts[2]))
+                fail(404, 'Data tidak ditemukan.');
+            if (method === 'DELETE') {
+                await db.batch([stmt(`DELETE FROM ${table} WHERE id=?`, parts[2]), auditStmt(u, parts[1] + '.delete', parts[2])]);
+                return json({ ok: true });
+            }
+            const status = z.enum(['new', 'handled']).parse((await body()).status);
+            await db.batch([stmt(`UPDATE ${table} SET status=?,handled_by=?,handled_at=? WHERE id=?`, status, status === 'handled' ? u.id : null, status === 'handled' ? now() : null, parts[2]), auditStmt(u, parts[1] + '.status', parts[2], status)]);
+            return json({ ok: true });
         }
         if (parts[0] === 'audit' && method === 'GET') {
             requireAdmin(u);
