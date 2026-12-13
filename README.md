@@ -8,7 +8,7 @@ Aplikasi full stack untuk pengelolaan kegiatan pelatihan, formulir, respons, ase
 
 ## Mulai menggunakan
 
-Buka situs privat dan buat administrator pertama menggunakan nama, username, dan sandi minimal 12 karakter. Tidak ada email pada pembuatan akun maupun login aplikasi. Setelah masuk, tambahkan kegiatan melalui Rekap Kegiatan, lalu buat formulir dari awal atau dari koleksi template. Administrator membuat akun **Staf HRP** dan **Pimpinan** melalui Anggota Tim. Staf HRP mengelola kegiatan dan formulir yang menjadi tugasnya; Pimpinan meninjau seluruh kegiatan serta menyetujui publikasi dan QC. Akun baru wajib mengganti sandi sementara. **Pengaju** tidak memiliki akun; mereka memakai tautan ajuan publik di halaman depan.
+Buka situs privat dan buat administrator pertama menggunakan nama, username, dan sandi minimal 12 karakter. Tidak ada email pada pembuatan akun maupun login aplikasi. Setelah masuk, tambahkan kegiatan melalui Rekap Kegiatan, lalu buat formulir dari awal atau dari koleksi template. Administrator membuat akun **Staf HRP** dan **Pimpinan** melalui Anggota Tim. Staf HRP mengelola kegiatan dan formulir yang menjadi tugasnya; Pimpinan meninjau seluruh kegiatan serta menyetujui publikasi dan QC. Akun baru wajib mengganti sandi sementara. **Pengaju** tidak memiliki akun; mereka memakai formulir pengajuan bawaan di `/ajukan` dari halaman depan.
 
 Kolom rekap mencakup program, status, tanggal, waktu, zona waktu, durasi dalam menit, kategori, jenjang, penyelenggara, metode, lokasi, skema, harga, target peserta, perkiraan pendapatan, tim pelaksana, serta tautan pendaftaran, grup, pertemuan, materi, dan dokumentasi. Unduhan CSV mengikuti hasil pencarian dan filter. Kolom lengkap dapat ditampilkan dari halaman rekap.
 
@@ -44,7 +44,7 @@ Urutan peran yang ditampilkan adalah **admin > Staf HRP > Pimpinan > Pengaju**. 
 | Menyetujui/menolak QC laporan | Ya | Tidak | Ya |
 | Mengelola anggota, privasi, dan audit | Ya | Tidak | Tidak |
 
-**Pengaju** adalah peran publik tanpa akun. Pengajuan kegiatan dilakukan melalui `landing_request_url` yang dibuka dari halaman depan; data pengaju tidak masuk ke tabel anggota dan tidak memberi akses ke workspace.
+**Pengaju** adalah peran publik tanpa akun. Halaman depan membuka formulir pengajuan bawaan di `/ajukan`; data pengaju masuk ke kotak masuk **Ajuan publik** untuk admin/Staf HRP dan tidak memberi akses ke workspace. Jika administrator mengisi tautan eksternal di Privasi & Akses, tautan itu yang dipakai sebagai pengganti formulir bawaan.
 
 ### Status formulir dan alur review
 
@@ -106,6 +106,8 @@ Pengolahan interaktif respons, CSV respons, dan laporan dibatasi maksimal 5.000 
 Retensi default respons 365 hari dan bisa diubah untuk respons baru. Respons kedaluwarsa tidak ditampilkan; penghapusan fisik dijalankan administrator dari Privasi & Akses. Belum ada scheduler purge otomatis, backup independen terjadwal, restore drill, SSO perusahaan, email, WhatsApp API, QR code, approval laporan berjenjang/versioned, atau integrasi Canva/Google Drive. Template tim menggunakan salinan yang tidak mengubah versi asal, tanpa workflow approval template. Fitur-fitur ini belum diklaim tersedia.
 
 Halaman Bantuan & Masukan memungkinkan setiap anggota melaporkan error/kendala atau memberi saran pengembangan, dibatasi 10 kiriman per akun per hari dengan pengelolaan status di kotak masuk administrator. Kiriman tersimpan di database aplikasi; lampiran screenshot disimpan privat di R2. Notifikasi Telegram opsional: jika secret `TELEGRAM_TOKEN` dan `TELEGRAM_CHAT_ID` tersedia, kiriman baru diteruskan ke chat yang ditentukan secara best-effort (kegagalan pengiriman tidak menghalangi penyimpanan laporan). Tanpa secret tersebut, laporan tetap dapat dibaca melalui kotak masuk aplikasi.
+
+Formulir publik **Pengajuan kegiatan** (`/ajukan`) dan **Saran & masukan** (`/masukan`) dapat dipakai tanpa akun. Kiriman masuk ke halaman **Ajuan publik** (`/ajuan`) yang hanya dapat dibuka admin dan Staf HRP; Pimpinan tidak melihat kotak masuk ini. Setiap kiriman memakai validasi server, honeypot, dan rate limit per IP, lalu dapat ditandai selesai atau dihapus. Tautan eksternal pada Privasi & Akses bersifat opsional dan menggantikan formulir bawaan bila diisi. Data kontak pengaju disimpan untuk tindak lanjut sampai dihapus dari kotak masuk; data ini tidak termasuk kebijakan retensi respons formulir evaluasi.
 
 Hasil ini telah melewati pemeriksaan TypeScript, build, dan pengujian integrasi yang dijelaskan di `VALIDATION.md`. Belum dilakukan pengujian UI di browser nyata, load test, penetration test independen, atau penilaian kepatuhan hukum. Untuk pemakaian data perusahaan secara operasional, tentukan pemilik infrastruktur, backup, rotasi kunci, proses insiden, pemulihan akun, akses tim/peserta, serta kebijakan privasi perusahaan yang sebenarnya.
 

@@ -2,7 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { LayoutDashboard, CalendarDays, ClipboardList, Library, BarChart3, Users, ShieldCheck, Settings2, LogOut, ChevronRight, ArrowUpRight, Plus, Layers, MessageSquare, GraduationCap, LifeBuoy, ClipboardCheck } from 'lucide-react';
+import { LayoutDashboard, CalendarDays, ClipboardList, BarChart3, Users, ShieldCheck, Settings2, LogOut, ChevronRight, ArrowUpRight, Plus, Layers, MessageSquare, GraduationCap, LifeBuoy, ClipboardCheck, Inbox } from 'lucide-react';
 import { SidebarProvider, Sidebar, SidebarHeader, SidebarContent, SidebarFooter, SidebarMenu, SidebarMenuItem, SidebarMenuButton, SidebarGroup, SidebarGroupLabel, SidebarInset, SidebarTrigger } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { api, Action, PageHead, Blank, GateProvider, PrivacyBadge, Status, formatDate, num, message } from './app-ui';
@@ -12,10 +12,11 @@ import { FormsPage, FormBuilder } from './form-builder';
 import { ReportsPage, ResponsesPage } from './reports';
 import { TeamPage, SettingsPage, AccountPage, AuditPage } from './settings';
 import { HelpPage } from './help';
+import { InboxPage } from './inbox';
 import { ReviewPage } from './reviews';
 import type { Member, Training } from '@/lib/domain';
 import { toast } from 'sonner';
-const nav = [['/ringkasan', 'Ringkasan', LayoutDashboard], ['/kegiatan', 'Rekap pelatihan', CalendarDays], ['/formulir', 'Formulir', ClipboardList], ['/template', 'Template formulir', Library], ['/laporan', 'Laporan dan analisis', BarChart3]] as const;
+const nav = [['/ringkasan', 'Ringkasan', LayoutDashboard], ['/kegiatan', 'Rekap pelatihan', CalendarDays], ['/formulir', 'Formulir', ClipboardList], ['/ajuan', 'Ajuan publik', Inbox], ['/laporan', 'Laporan dan analisis', BarChart3]] as const;
 let cachedSession: any = null;
 export function Workspace() {
     const path = usePathname();
@@ -44,9 +45,9 @@ export function Workspace() {
     const isAdmin = user.role === 'admin';
     const canEdit = user.role !== 'pimpinan';
     const isReviewer = user.role === 'admin' || user.role === 'pimpinan';
-    const visibleNav = [...nav.filter(([href]) => href !== '/template' || canEdit), ...(isReviewer ? [['/review', 'Review & QC', ClipboardCheck] as const] : [])];
+    const visibleNav = [...nav.filter(([href]) => href !== '/ajuan' || canEdit), ...(isReviewer ? [['/review', 'Review & QC', ClipboardCheck] as const] : [])];
     const active = visibleNav.find(n => path.startsWith(n[0]));
-    const breadcrumb: Record<string, string> = { '/tim': 'Anggota tim', '/privasi': 'Privasi dan akses', '/audit': 'Jejak aktivitas', '/akun': 'Pengaturan akun', '/bantuan': 'Bantuan & masukan', '/review': 'Review & QC' };
+    const breadcrumb: Record<string, string> = { '/tim': 'Anggota tim', '/privasi': 'Privasi dan akses', '/audit': 'Jejak aktivitas', '/akun': 'Pengaturan akun', '/bantuan': 'Bantuan & masukan', '/review': 'Review & QC', '/ajuan': 'Ajuan publik' };
     const route = path.split('/').filter(Boolean);
     let page;
     if (user.must_change_password)
@@ -61,6 +62,8 @@ export function Workspace() {
         page = <ReportsPage user={user}/>;
     else if (route[0] === 'review')
         page = isReviewer ? <ReviewPage user={user}/> : <Blank title="Halaman tidak tersedia" text=""><Link className="text-link" href="/ringkasan">Ke ringkasan</Link></Blank>;
+    else if (route[0] === 'ajuan')
+        page = canEdit ? <InboxPage/> : <Blank title="Halaman tidak tersedia" text=""><Link className="text-link" href="/ringkasan">Ke ringkasan</Link></Blank>;
     else if (route[0] === 'tim')
         page = isAdmin ? <TeamPage user={user}/> : <Blank title="Halaman tidak tersedia" text=""><Link className="text-link" href="/ringkasan">Ke ringkasan</Link></Blank>;
     else if (route[0] === 'privasi')

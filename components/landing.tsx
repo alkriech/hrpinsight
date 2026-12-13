@@ -17,14 +17,21 @@ function FormLink({ href, label, state, secondary = false }: {
   href: string; label: string; state: LoadState; secondary?: boolean;
 }) {
   const className = `landing-button${secondary ? ' landing-button-secondary' : ''}`;
+  const internal = href.startsWith('/');
   return (
     <div className="landing-form-action">
       {state === 'ready' && href ? (
         <Button asChild className={className}>
-          <a href={href} target="_blank" rel="noopener noreferrer">
-            {label}<ArrowUpRight size={18} aria-hidden="true" />
-            <span className="sr-only"> (buka di tab baru)</span>
-          </a>
+          {internal ? (
+            <Link href={href}>
+              {label}<ArrowRight size={18} aria-hidden="true" />
+            </Link>
+          ) : (
+            <a href={href} target="_blank" rel="noopener noreferrer">
+              {label}<ArrowUpRight size={18} aria-hidden="true" />
+              <span className="sr-only"> (buka di tab baru)</span>
+            </a>
+          )}
         </Button>
       ) : (
         <Button className={className} disabled>
@@ -129,13 +136,13 @@ export default function LandingPage() {
                     <div className="landing-service-top"><span className="landing-icon landing-icon-blue"><CalendarDays size={24} aria-hidden="true" /></span><span>Bagi atasan</span></div>
                     <h3 id="request-title">Pengajuan kegiatan</h3>
                     <p>Ajukan kebutuhan pelatihan atau pengembangan tim kepada penyelenggara.</p>
-                    <FormLink href={data?.request_url || ''} label="Ajukan kegiatan" state={state} />
+                    <FormLink href={data?.request_url || '/ajukan'} label="Ajukan kegiatan" state={state} />
                   </article>
                   <article id="masukan" className="landing-service landing-service-feedback" aria-labelledby="feedback-title">
                     <div className="landing-service-top"><span className="landing-icon landing-icon-purple"><MessagesSquare size={24} aria-hidden="true" /></span><span>Bagi peserta</span></div>
                     <h3 id="feedback-title">Saran dan masukan</h3>
                     <p>Sampaikan pengalaman, saran, dan masukan untuk evaluasi pelatihan.</p>
-                    <FormLink href={data?.feedback_url || ''} label="Kirim masukan" state={state} secondary />
+                    <FormLink href={data?.feedback_url || '/masukan'} label="Kirim masukan" state={state} secondary />
                   </article>
                 </div>
               </div>

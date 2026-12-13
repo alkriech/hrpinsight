@@ -14,7 +14,7 @@ export async function migrateLocal(db, root) {
   }
   const journal = JSON.parse(await readFile(path.join(root, 'drizzle/meta/_journal.json'), 'utf8'));
   for (const entry of journal.entries) {
-    const sql = await readFile(path.join(root, 'drizzle', entry.tag + '.sql'), 'utf8');
+    const sql = (await readFile(path.join(root, 'drizzle', entry.tag + '.sql'), 'utf8')).replace(/\r\n/g, '\n');
     const digest = createHash('sha256').update(sql).digest('hex');
     const old = await db.prepare('SELECT digest FROM hrportal_local_migrations WHERE name=?').bind(entry.tag).first();
     if (old) {

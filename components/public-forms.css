@@ -1,0 +1,198 @@
+.public-page {
+  min-height: 100dvh;
+  background: #f1f5fb;
+  color: #1f2a3d;
+  font-family: Geist, Arial, Helvetica, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+.public-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px min(4vw, 40px);
+  background: #fff;
+  border-bottom: 1px solid #e4e9f2;
+}
+
+.public-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: #17233a;
+  font-weight: 650;
+  text-decoration: none;
+  letter-spacing: -.01em;
+}
+
+.public-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #1c507f;
+  color: #fff;
+  font-size: .8125rem;
+  font-weight: 700;
+}
+
+.public-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #4a5a72;
+  font-size: .875rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.public-back:hover { color: #1c507f; }
+
+.public-main {
+  width: min(100% - 2.5rem, 47rem);
+  margin-inline: auto;
+  padding: clamp(28px, 6vw, 64px) 0 48px;
+  flex: 1;
+}
+
+.public-card {
+  background: #fff;
+  border: 1px solid #e2e8f2;
+  border-radius: 18px;
+  box-shadow: 0 18px 42px -32px #1b3c68;
+  padding: clamp(24px, 5vw, 44px);
+}
+
+.public-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding-bottom: 26px;
+  margin-bottom: 26px;
+  border-bottom: 1px solid #edf1f7;
+}
+
+.public-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  background: #eaf2ff;
+  color: #1c507f;
+}
+
+.public-eyebrow {
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+  color: #6a7d96;
+}
+
+.public-intro h1 {
+  margin: 0;
+  font-size: clamp(1.65rem, 3.2vw, 2.1rem);
+  line-height: 1.18;
+  letter-spacing: -.025em;
+  color: #14213a;
+}
+
+.public-intro p {
+  margin: 2px 0 0;
+  max-width: 38rem;
+  color: #566780;
+  font-size: .9375rem;
+  line-height: 1.65;
+}
+
+.public-form { display: grid; gap: 20px; }
+.public-form .form-grid { gap: 18px 20px; }
+.public-form .field > label { color: #344259; }
+.public-form .field-hint { color: #6b7c93; }
+.public-form input,
+.public-form textarea { background: #fbfcfe; }
+.public-field-wide { grid-column: 1 / -1; }
+
+.public-honey {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.public-error {
+  margin: 0;
+  padding: 11px 14px;
+  border-radius: 9px;
+  background: #fff1f3;
+  border: 1px solid #f4c9cf;
+  color: #a3394a;
+  font-size: .875rem;
+}
+
+.public-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.public-actions > span {
+  color: #7a8798;
+  font-size: .8125rem;
+  line-height: 1.5;
+}
+
+.public-actions .action { min-height: 44px; padding-inline: 20px; }
+
+.public-success {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0 6px;
+  color: #2f7d5c;
+}
+
+.public-success h2 { margin: 4px 0 0; color: #173a2c; font-size: 1.35rem; letter-spacing: -.015em; }
+.public-success p { margin: 0; color: #566780; font-size: .9375rem; line-height: 1.65; max-width: 36rem; }
+.public-success-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.public-success-actions a { color: inherit; text-decoration: none; }
+
+.public-privacy {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid #edf1f7;
+  color: #627288;
+  font-size: .8125rem;
+  line-height: 1.65;
+}
+
+.public-privacy strong { display: block; color: #40516a; font-size: .8125rem; margin-bottom: 5px; }
+.public-privacy p { margin: 0 0 5px; }
+.public-privacy p:last-child { margin-bottom: 0; }
+
+.public-footnote {
+  margin: 18px 4px 0;
+  color: #70809a;
+  font-size: .8125rem;
+  line-height: 1.6;
+}
+
+.public-footnote a { color: #1c507f; font-weight: 500; }
+
+@media (max-width: 640px) {
+  .public-main { width: calc(100% - 1.5rem); padding-top: 20px; }
+  .public-topbar { padding: 14px 16px; }
+  .public-back span { display: none; }
+  .public-card { border-radius: 14px; padding: 22px 18px; }
+  .public-actions .action { width: 100%; }
+  .public-actions > span { order: 2; }
+}
