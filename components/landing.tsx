@@ -9,6 +9,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { api } from './app-ui';
 import { BrandMark } from './brand';
+import { SkylineHero } from './skyline-hero';
 import './landing.css';
 
 type Landing = { name: string; request_url: string; feedback_url: string };
@@ -46,12 +47,13 @@ function FormLink({ href, label, state, secondary = false }: {
   );
 }
 
-export default function LandingPage() {
+export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | 'skyline' } = {}) {
   const pageRef = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<Landing | null>(null);
   const [state, setState] = useState<LoadState>('loading');
   const [attempt, setAttempt] = useState(0);
   const [scrolled, setScrolled] = useState(false);
+  const skyline = hero === 'skyline';
 
   useEffect(() => {
     let active = true;
@@ -102,18 +104,22 @@ export default function LandingPage() {
         </div>
       </header>
       <main id="landing-main" tabIndex={-1}>
-        <section className="landing-hero" aria-labelledby="landing-title">
+        <section className={`landing-hero${skyline ? ' landing-hero-skyline' : ''}`} aria-labelledby="landing-title">
           <div className="landing-container">
-            <div className="landing-hero-copy">
-              <span className="landing-eyebrow">HAFECS Research &amp; Publication</span>
-              <h1 id="landing-title">Kelola pelatihan<br />dan evaluasi tim.</h1>
-              <p>Catat kegiatan, susun formulir, lalu baca hasil evaluasi di satu tempat. Formulir layanan bisa diisi tanpa akun.</p>
-              <div className="landing-hero-actions">
-                <Button asChild className="landing-button"><a href="#formulir">Lihat formulir<ArrowRight size={18} aria-hidden="true" /></a></Button>
-                <Button asChild className="landing-button landing-button-secondary"><Link href="/ringkasan">Masuk ke workspace</Link></Button>
+            {skyline ? (
+              <SkylineHero />
+            ) : (
+              <div className="landing-hero-copy">
+                <span className="landing-eyebrow">HAFECS Research &amp; Publication</span>
+                <h1 id="landing-title">Kelola pelatihan<br />dan evaluasi tim.</h1>
+                <p>Catat kegiatan, susun formulir, lalu baca hasil evaluasi di satu tempat. Formulir layanan bisa diisi tanpa akun.</p>
+                <div className="landing-hero-actions">
+                  <Button asChild className="landing-button"><a href="#formulir">Lihat formulir<ArrowRight size={18} aria-hidden="true" /></a></Button>
+                  <Button asChild className="landing-button landing-button-secondary"><Link href="/ringkasan">Masuk ke workspace</Link></Button>
+                </div>
+                <p className="landing-hero-note"><Check size={15} aria-hidden="true" />Formulir bisa diisi tanpa akun</p>
               </div>
-              <p className="landing-hero-note"><Check size={15} aria-hidden="true" />Formulir bisa diisi tanpa akun</p>
-            </div>
+            )}
             <section id="formulir" className="landing-form-hub landing-reveal" aria-labelledby="services-title" aria-busy={state === 'loading'}>
               <div className="landing-hub-top">
                 <span><span className="landing-status-dot" aria-hidden="true" />HRP Insight</span>
@@ -146,7 +152,7 @@ export default function LandingPage() {
                 </div>
               </div>
             </section>
-            <div className="landing-hero-bottom"><span>Pelatihan</span><span>Survei</span><span>Asesmen</span></div>
+            {!skyline && <div className="landing-hero-bottom"><span>Pelatihan</span><span>Survei</span><span>Asesmen</span></div>}
           </div>
         </section>
         <section className="landing-overview landing-section landing-container landing-reveal" aria-labelledby="overview-title">
