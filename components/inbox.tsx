@@ -40,7 +40,7 @@ function Contact({ value }: { value: string }) {
 }
 
 function Empty({ kind }: { kind: string }) {
-  return <Blank icon={Inbox} title={'Belum ada ' + kind} text="Kiriman baru dari halaman publik akan muncul di sini." />;
+  return <Blank icon={Inbox} title={'Belum ada ' + kind} text="Kiriman baru dari halaman publik akan tampil di sini." />;
 }
 
 export function InboxPage() {
@@ -101,7 +101,7 @@ export function InboxPage() {
   );
 
   return <>
-    <PageHead title="Ajuan publik" text="Pengajuan kegiatan dan saran/masukan yang dikirim melalui halaman publik.">
+    <PageHead title="Ajuan publik" text="Pengajuan kegiatan dan masukan dari halaman publik.">
       <Action variant="outline" onClick={load}><RotateCcw size={16} /> Muat ulang</Action>
     </PageHead>
     {error && <p className="error-box">{error}</p>}
