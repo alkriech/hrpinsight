@@ -37,7 +37,7 @@ export function Workspace() {
     if (denied)
         return <><AuthScreen setup={false} onSuccess={() => refresh(true)}/><Toaster /></>;
     if (error)
-        return <div className="center-state"><ShieldCheck size={32}/><h1>Workspace belum dapat dimuat</h1><p>{error}</p><Action onClick={() => refresh(true)}>Coba lagi</Action></div>;
+        return <div className="center-state"><ShieldCheck size={32}/><h1>Workspace gagal dimuat</h1><p>{error}</p><Action onClick={() => refresh(true)}>Coba lagi</Action></div>;
     if (!session)
         return null;
     if (!session.user)

@@ -46,13 +46,13 @@ export function ReviewPage({ user }: { user: Member }) {
     const reports = data?.reports ?? [];
 
     return <>
-        <PageHead title="Review & QC" text="Antrean publikasi formulir dan QC laporan dari seluruh kegiatan.">
+        <PageHead title="Review & QC" text="Formulir yang menunggu publikasi dan laporan yang menunggu QC.">
             <Action variant="outline" onClick={load}><RefreshCw size={16}/> Muat ulang</Action>
         </PageHead>
         {error ? <p className="error-box">{error}</p> : !data ? null : <>
             <section className="panel padded">
-                <div className="section-heading"><div><span className="eyebrow">PUBLIKASI FORMULIR</span><h2>Menunggu review</h2><p className="muted">Periksa pertanyaan, kunci jawaban, dan batas waktu sebelum menerbitkan.</p></div><span className="status status-pending">{forms.length} menunggu</span></div>
-                {!forms.length ? <Blank icon={ClipboardCheck} title="Tidak ada formulir menunggu review" text="Pengajuan baru dari Staf HRP akan muncul di sini."/> : <div className="stack" style={{ marginTop: 14 }}>
+                <div className="section-heading"><div><span className="eyebrow">PUBLIKASI FORMULIR</span><h2>Menunggu review</h2><p className="muted">Cek pertanyaan, kunci jawaban, dan batas waktu sebelum menerbitkan.</p></div><span className="status status-pending">{forms.length} menunggu</span></div>
+                {!forms.length ? <Blank icon={ClipboardCheck} title="Tidak ada formulir menunggu review" text="Pengajuan baru dari Staf HRP akan tampil di sini."/> : <div className="stack" style={{ marginTop: 14 }}>
                     {forms.map((f: any) => <article key={f.id} className="panel padded" style={{ boxShadow: 'none' }}>
                         <div className="section-heading" style={{ alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                             <div><span className="eyebrow">{f.type?.toUpperCase()}</span><h3>{f.title}</h3><p className="muted">{f.training_name} · diajukan {f.submitted_by_name || 'Staf HRP'} · {formatDate(f.submitted_at)}</p></div>
@@ -69,7 +69,7 @@ export function ReviewPage({ user }: { user: Member }) {
 
             <section className="panel padded" style={{ marginTop: 18 }}>
                 <div className="section-heading"><div><span className="eyebrow">QUALITY CONTROL</span><h2>Laporan menunggu QC</h2><p className="muted">Tinjau respons dan pengecualian data sebelum menyetujui laporan.</p></div><span className="status status-pending">{reports.length} menunggu</span></div>
-                {!reports.length ? <Blank icon={BarChart3} title="Tidak ada laporan menunggu QC" text="Pengajuan QC dari Staf HRP akan muncul di sini."/> : <div className="stack" style={{ marginTop: 14 }}>
+                {!reports.length ? <Blank icon={BarChart3} title="Tidak ada laporan menunggu QC" text="Pengajuan QC dari Staf HRP akan tampil di sini."/> : <div className="stack" style={{ marginTop: 14 }}>
                     {reports.map((r: any) => <article key={r.training_id} className="panel padded" style={{ boxShadow: 'none' }}>
                         <div className="section-heading" style={{ alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                             <div><span className="eyebrow">LAPORAN KEGIATAN</span><h3>{r.training_name}</h3><p className="muted">Diajukan {r.requested_by_name || 'Staf HRP'} · {formatDate(r.requested_at)}</p></div>

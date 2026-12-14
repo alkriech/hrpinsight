@@ -386,7 +386,7 @@ export function createService(env: AppEnv) {
         } catch (e) {
             return { ok: false, reason: 'network', detail: 'Gagal menghubungi layanan AI (Gemini).' };
         }
-        if (res.status === 429 || res.status === 503) return { ok: false, reason: 'limit', detail: 'Batas/layanan Gemini sedang sibuk (' + res.status + ').' };
+        if (res.status === 429 || res.status === 503) return { ok: false, reason: 'limit', detail: 'Layanan Gemini sedang sibuk (' + res.status + ').' };
         if (!res.ok) {
             const body: any = await res.json().catch(() => null);
             const msg = String(body?.error?.message || '').slice(0, 180);
@@ -441,15 +441,15 @@ export function createService(env: AppEnv) {
             else {
                 const ref = crypto.randomUUID().slice(0, 8);
                 structured('error', 'summary.provider_failed', { ref, training_id: trainingId, gemini: result.reason, gemini_detail: result.detail, groq: second.reason, groq_detail: second.detail });
-                if (result.reason === 'missing' && second.reason === 'missing') fail(503, 'Ringkasan otomatis belum dapat digunakan karena layanan AI belum dikonfigurasi. Hubungi pengelola sistem.');
-                fail(503, 'Ringkasan otomatis belum bisa dibuat saat ini. Silakan coba lagi atau hubungi pengelola. Kode: ' + ref);
+                if (result.reason === 'missing' && second.reason === 'missing') fail(503, 'Ringkasan otomatis belum aktif karena layanan AI belum dikonfigurasi. Hubungi pengelola sistem.');
+                fail(503, 'Ringkasan otomatis belum bisa dibuat saat ini. Coba lagi, atau hubungi pengelola. Kode: ' + ref);
             }
         }
         let parsed: any;
         try { parsed = extractJson(result.text); } catch (e) {
             const ref = crypto.randomUUID().slice(0, 8);
             structured('error', 'summary.parse_failed', { ref, training_id: trainingId, provider: result.provider, chars: String(result.text || '').length });
-            fail(502, 'Ringkasan otomatis belum bisa dibuat karena respons AI tidak dapat dibaca. Silakan coba lagi. Kode: ' + ref);
+            fail(502, 'Respons AI tidak bisa dibaca, jadi ringkasan belum dibuat. Coba lagi. Kode: ' + ref);
         }
         const summary = normalizeSummary(parsed, payload);
         const out = { ok: true, cached: false, fallback: usedFallback, notice, provider_label: usedFallback ? 'cadangan' : 'utama', generated_at: now(), source_generated_at: payload.generated_at, fingerprint, training: payload.training, metrics: payload.metrics, pairing: payload.pairing, forms: payload.forms.map((f: any) => ({ id: f.id, title: f.title, type: f.type, n: f.n, excluded: f.excluded, score_mean: f.score_mean, questions: f.questions.map((q: any) => ({ id: q.id, label: q.label, type: q.type, answered: q.answered, missing: q.missing, mean: q.mean, distribution: q.distribution })) })), summary };
