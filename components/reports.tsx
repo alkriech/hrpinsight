@@ -124,8 +124,6 @@ export function ReportsPage({ user }: { user: Member }) {
     lines.push('');
     lines.push('Saran dan rekomendasi:');
     (r.summary.recommendations || []).forEach((n: string) => lines.push('- ' + n));
-    lines.push('');
-    lines.push('Catatan: ringkasan dibuat otomatis. Tinjau sebelum dipakai.');
     navigator.clipboard.writeText(lines.join('\n')).then(() => toast.success('Ringkasan disalin.')).catch(() => toast.error('Gagal menyalin ringkasan.'));
   }
 
@@ -143,29 +141,27 @@ export function ReportsPage({ user }: { user: Member }) {
         <Action variant="outline" disabled={!report || sLoading} onClick={() => buildSummary(false)}><Sparkles size={16}/> {sLoading ? 'Membuat ringkasan...' : 'Buat ringkasan AI'}</Action>
         <Action variant="outline" disabled={!report} onClick={() => window.print()}><Printer size={16}/> Cetak / Simpan PDF</Action>
       </PageHead>
-      {!tid ? (trainings.length > 0 ? <section className="panel padded project-panel"><span className="eyebrow">DAFTAR KEGIATAN</span><div className="project-grid">{trainings.map(t => <button key={t.id} type="button" className="project-card" onClick={() => { setTid(t.id); setPre(''); setPost(''); }}><span className="project-thumb">{t.banner ? <img className="project-thumb-banner" src={'/api/trainings/' + t.id + '/banner'} alt={t.name}/> : <Folder size={26}/>}</span><span className="project-name">{t.name}</span><span className="project-program">{t.program}</span><span className="project-date">{formatDate(t.start_date)}</span></button>)}</div></section> : null) : <>
+      {!tid ? (trainings.length > 0 ? <section className="panel padded project-panel"><div className="project-grid">{trainings.map(t => <button key={t.id} type="button" className="project-card" onClick={() => { setTid(t.id); setPre(''); setPost(''); }}><span className="project-thumb">{t.banner ? <img className="project-thumb-banner" src={'/api/trainings/' + t.id + '/banner'} alt={t.name}/> : <Folder size={26}/>}</span><span className="project-name">{t.name}</span><span className="project-program">{t.program}</span><span className="project-date">{formatDate(t.start_date)}</span></button>)}</div></section> : null) : <>
         <button className="back-link" onClick={() => { setTid(''); setPre(''); setPost(''); setSummary(null); }}><ArrowLeft size={15}/> Kembali ke daftar kegiatan</button>
         {report && <div className="report-filters panel"><Field label="Formulir pre-test"><Pick value={pre || pair?.pre_id || ''} onChange={setPre} options={[["", 'Otomatis'], ...report.forms.filter((f: any) => f.type === 'pretest').map((f: any) => [f.id, f.title + ' - v' + f.version])]} label="Pilih pre-test"/></Field><Field label="Formulir post-test"><Pick value={post || pair?.post_id || ''} onChange={setPost} options={[["", 'Otomatis'], ...report.forms.filter((f: any) => f.type === 'posttest').map((f: any) => [f.id, f.title + ' - v' + f.version])]} label="Pilih post-test"/></Field></div>}
       </>}
     </div>
     {error ? <p className="error-box">{error}</p> : loading ? null : !report && trainings.length === 0 ? <div className="panel"><Blank icon={BarChart3} title="Belum ada kegiatan" text=""/></div> : report ? <div className="report-document">
       {report.training.banner && <img className="report-banner" src={'/api/trainings/' + report.training.id + '/banner'} alt={'Banner ' + report.training.name}/>}
-      <header className="report-title"><div><span className="eyebrow">RESEARCH & PUBLICATION</span><h2>{report.training.name}</h2><p>{report.training.program} | {formatDate(report.training.start_date)}{report.training.end_date ? ' - ' + formatDate(report.training.end_date) : ''} | {report.training.location || '-'}</p></div><img src="/images/logo-hrp.jpg" alt="Research & Publication"/></header>
+      <header className="report-title"><div><h2>{report.training.name}</h2><p>{report.training.program} | {formatDate(report.training.start_date)}{report.training.end_date ? ' - ' + formatDate(report.training.end_date) : ''} | {report.training.location || '-'}</p></div><img src="/images/logo-hrp.jpg" alt="Research & Publication"/></header>
 
-      <section className="panel padded no-print"><div className="section-heading" style={{alignItems:'flex-start',gap:12,flexWrap:'wrap'}}><div><span className="eyebrow">QUALITY CONTROL</span><h2>QC laporan</h2><p className="muted">QC hanya penanda status. Laporan dan ekspor tetap bisa dipakai meski belum disetujui.</p></div><span className={'status status-' + qcClass}>{qcLabel}</span></div>{qc.status === 'rejected' && qc.note && <p className="notice" style={{marginTop:12}}>Catatan QC: {qc.note}</p>}{qc.status === 'approved' && <p className="field-hint" style={{marginTop:10}}>Disetujui{qc.reviewed_by_name ? ' oleh ' + qc.reviewed_by_name : ''}.</p>}{qc.status === 'pending' && <p className="field-hint" style={{marginTop:10}}>Menunggu tinjauan QC{qc.requested_by_name ? ' dari ' + qc.requested_by_name : ''}.</p>}{isReviewer && qc.status === 'pending' && <div className="stack" style={{marginTop:14}}><Field label="Catatan QC" hint="Wajib diisi kalau menolak; minimal 5 karakter."><Textarea rows={3} value={qcNote} onChange={e => setQcNote(e.target.value)}/></Field><div className="dialog-actions"><Action busy={qcBusy} onClick={() => decideQc('approved')}>Setujui QC</Action><Action variant="destructive" busy={qcBusy} onClick={() => decideQc('rejected')}>Tolak QC</Action></div></div>}{canRequestQc && qc.status !== 'pending' && <div style={{marginTop:14}}><Action variant="outline" busy={qcBusy} onClick={submitQc}>Ajukan QC laporan</Action></div>}</section>
+      <section className="panel padded no-print"><div className="section-heading" style={{alignItems:'flex-start',gap:12,flexWrap:'wrap'}}><div><h2>QC laporan</h2></div><span className={'status status-' + qcClass}>{qcLabel}</span></div>{qc.status === 'rejected' && qc.note && <p className="notice" style={{marginTop:12}}>Catatan QC: {qc.note}</p>}{qc.status === 'approved' && <p className="field-hint" style={{marginTop:10}}>Disetujui{qc.reviewed_by_name ? ' oleh ' + qc.reviewed_by_name : ''}.</p>}{qc.status === 'pending' && <p className="field-hint" style={{marginTop:10}}>Menunggu tinjauan QC{qc.requested_by_name ? ' dari ' + qc.requested_by_name : ''}.</p>}{isReviewer && qc.status === 'pending' && <div className="stack" style={{marginTop:14}}><Field label="Catatan QC"><Textarea rows={3} value={qcNote} onChange={e => setQcNote(e.target.value)}/></Field><div className="dialog-actions"><Action busy={qcBusy} onClick={() => decideQc('approved')}>Setujui QC</Action><Action variant="destructive" busy={qcBusy} onClick={() => decideQc('rejected')}>Tolak QC</Action></div></div>}{canRequestQc && qc.status !== 'pending' && <div style={{marginTop:14}}><Action variant="outline" busy={qcBusy} onClick={submitQc}>Ajukan QC laporan</Action></div>}</section>
 
-      <section className="panel padded"><span className="eyebrow">CATATAN DATA DAN METODE</span><h2>Ringkasan data laporan</h2>
-        <p>Sumber data: respons formulir kegiatan. {totalResponses} respons dari {report.forms.length} formulir pada periode ini{report.training.location ? `, lokasi ${report.training.location}` : ''}.</p>
-        <p>Pilihan ganda bisa dijawab lebih dari satu opsi, jadi total persentase bisa lewat 100%. Persentase dihitung dari peserta yang menjawab.</p>
-        {totalExcluded > 0 && <p>{totalExcluded} respons dikecualikan dan tidak dihitung.</p>}
-        {!report.forms.length && <p>Belum ada formulir di kegiatan ini, jadi ringkasan temuan belum bisa dibuat.</p>}
+      <section className="panel padded"><h2>Ringkasan data laporan</h2>
+        <p>{totalResponses} respons dari {report.forms.length} formulir{report.training.location ? ` · ${report.training.location}` : ''}</p>
+        {totalExcluded > 0 && <p>{totalExcluded} respons dikecualikan</p>}
       </section>
 
       <div className="stats-grid report-stats">{[['Formulir', report.forms.length, ClipboardList], ['Respons dianalisis', totalResponses, FileCheck2], ['Pertanyaan isian', textQuestions.length, BarChart3], ['Pasangan pre/post', pair?.n || 0, Users]].map(([label, value, Icon]: any) => <article className="stat-card" key={label}><div className="stat-top"><span>{label}</span><Icon size={18}/></div><div className={'stat-value ' + (typeof value === 'string' ? 'stat-text' : '')}>{value}</div></article>)}</div>
 
       <section className="panel padded">
         <div className="section-heading" style={{alignItems:'flex-start', gap:12, flexWrap:'wrap'}}>
-          <div><span className="eyebrow">RINGKASAN OTOMATIS</span><h2>Ringkasan eksekutif (draft)</h2><p className="muted">Dibuat otomatis. Tinjau dulu sebelum dipakai.</p></div>
+          <div><h2>Ringkasan eksekutif (draft)</h2></div>
           <div className="no-print" style={{display:'flex', gap:8, flexWrap:'wrap'}}>
             <Action variant="outline" disabled={sLoading || !report} onClick={() => buildSummary(false)}><Sparkles size={16}/> {sLoading ? 'Membuat ringkasan...' : (summary ? 'Perbarui ringkasan' : 'Buat ringkasan AI')}</Action>
             {summary && <Action variant="outline" disabled={sLoading} onClick={() => buildSummary(true)}><RefreshCw size={16}/> Buat ulang</Action>}
@@ -174,7 +170,7 @@ export function ReportsPage({ user }: { user: Member }) {
         </div>
         {sNotice && <p className="notice" style={{marginTop:12}}>{sNotice}</p>}
         {sError && <p className="error-box" style={{marginTop:12}}>{sError}</p>}
-        {!summary && !sLoading && <p className="field-hint" style={{marginTop:10}}>Klik "Buat ringkasan AI" untuk menyiapkan poin yang bisa disalin ke Canva. Isinya temuan utama, tema jawaban isian, dan saran tindak lanjut.</p>}
+        
         {sLoading && <p className="muted" style={{marginTop:10}}>Menyiapkan ringkasan…</p>}
         {summary && <div className="summary-blocks" style={{marginTop:14}}>
           <SummaryBlock title="Ringkasan eksekutif" items={summary.summary.executive_summary || []} ordered />
@@ -185,12 +181,11 @@ export function ReportsPage({ user }: { user: Member }) {
       </section>
 
       {summary?.summary?.text_questions?.some((q: any) => q.themes?.length) && <section className="panel padded">
-        <span className="eyebrow">JAWABAN ISIAN (DIKUANTITATIFKAN)</span><h2>Tema jawaban peserta</h2>
-        <p className="muted">Jawaban isian dikelompokkan per tema. Persentase dihitung dari peserta yang menjawab. Kutipan tampil tanpa nama.</p>
+        <h2>Tema jawaban peserta</h2>
         <div className="form-report-list" style={{marginTop:14}}>
           {summary.summary.text_questions.filter((q: any) => q.themes?.length).map((q: any) => <article key={q.question_id} className="form-report panel padded">
             <h3>{q.question_label}</h3>
-            <p className="muted" style={{marginBottom:10}}>n = {q.answered} peserta menjawab. Tema dibuat otomatis dan perlu ditinjau.</p>
+            <p className="muted" style={{marginBottom:10}}>n = {q.answered} peserta menjawab</p>
             <div className="pair-chart" style={{height: Math.max(180, q.themes.length * 44)}}>
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={q.themes.map((t: any) => ({ name: t.name, jumlah: t.count }))} layout="vertical" margin={{ left: 10, right: 20, top: 5, bottom: 5 }}>
@@ -209,12 +204,12 @@ export function ReportsPage({ user }: { user: Member }) {
         </div>
       </section>}
 
-      {pair && pair.pre_mean !== null && pair.post_mean !== null && <section className="panel padded pair-panel"><div><span className="eyebrow">HASIL BELAJAR (OPSIONAL)</span><h2>Perbandingan pre-test dan post-test</h2><p>Hanya tampil bila ada pasangan pre-test dan post-test yang valid. Skor 0–100.</p>{pair.n > 0 ? <div className="pair-values"><div><span>Rata-rata pre-test</span><h3>{pair.pre_mean}</h3></div><div><span>Rata-rata post-test</span><h3>{pair.post_mean}</h3></div></div> : <><p className="notice">Belum ada pasangan respons yang bisa dihitung</p><p className="field-hint">Periksa pertanyaan pencocokan dan kunci jawaban.</p></>}<p className="field-hint">{pair.n} pasangan valid. {pair.unmatched_pre} pre-test dan {pair.unmatched_post} post-test belum berpasangan.</p></div>{pair.n > 0 && <div className="pair-chart" role="img" aria-label={`Rata-rata pre-test ${pair.pre_mean}, post-test ${pair.post_mean} dari ${pair.n} pasangan`}><ResponsiveContainer width="100%" height={240}><BarChart data={[{ name: 'Pre-test', score: pair.pre_mean }, { name: 'Post-test', score: pair.post_mean }]} barSize={65}><CartesianGrid vertical={false} stroke="#edf0f5"/><XAxis dataKey="name" axisLine={false} tickLine={false}/><YAxis domain={[0, 100]} axisLine={false} tickLine={false}/><Tooltip /><Bar dataKey="score" name="Skor rata-rata" fill="#1c507f" radius={[8, 8, 0, 0]}/></BarChart></ResponsiveContainer></div>}</section>}
+      {pair && pair.pre_mean !== null && pair.post_mean !== null && <section className="panel padded pair-panel"><div><h2>Perbandingan pre-test dan post-test</h2>{pair.n > 0 ? <div className="pair-values"><div><span>Rata-rata pre-test</span><h3>{pair.pre_mean}</h3></div><div><span>Rata-rata post-test</span><h3>{pair.post_mean}</h3></div></div> : <><p className="notice">Belum ada pasangan respons yang bisa dihitung</p></>}</div>{pair.n > 0 && <div className="pair-chart" role="img" aria-label={`Rata-rata pre-test ${pair.pre_mean}, post-test ${pair.post_mean} dari ${pair.n} pasangan`}><ResponsiveContainer width="100%" height={240}><BarChart data={[{ name: 'Pre-test', score: pair.pre_mean }, { name: 'Post-test', score: pair.post_mean }]} barSize={65}><CartesianGrid vertical={false} stroke="#edf0f5"/><XAxis dataKey="name" axisLine={false} tickLine={false}/><YAxis domain={[0, 100]} axisLine={false} tickLine={false}/><Tooltip /><Bar dataKey="score" name="Skor rata-rata" fill="#1c507f" radius={[8, 8, 0, 0]}/></BarChart></ResponsiveContainer></div>}</section>}
 
       {!report.forms.length && <Blank title="Belum ada formulir" text="" icon={ClipboardList}/>}
-      <div className="form-report-list">{report.forms.map((f: any) => <section key={f.id} className="form-report"><div className="section-heading"><div><span className="eyebrow">FORMULIR - VERSI {f.version}</span><h2>{f.title}</h2><p className="muted">{f.n} respons dianalisis{f.excluded ? ' - ' + f.excluded + ' dikecualikan' : ''}{f.score_mean !== null ? ' - Rata-rata skor ' + fmtPct(f.score_mean) : ''}</p></div><Link className="text-link no-print" href={'/formulir/' + f.id + '/respons'}>Lihat respons <ChevronRight size={15}/></Link></div>{!f.n ? <div className="panel"><Blank title="Belum ada respons untuk dianalisis" text="" icon={BarChart3}/></div> : <div className="question-stats-grid">{f.questions.map((q: any) => <article className="panel padded question-stat" key={q.id}><h3>{q.label}</h3><p>{q.answered} menjawab - {q.missing} kosong{q.mean !== null ? ' - Rata-rata ' + q.mean : ''}{q.answered ? ` (n = ${q.answered})` : ''}</p>{q.distribution.length ? <div className="distribution-bars">{q.distribution.map((d: any) => <div key={d.option}><div><span>{d.option}</span><span>{d.count} ({fmtPct(pct(d.count, q.answered))})</span></div><div className="bar-track"><span style={{ width: (q.answered ? d.count / q.answered * 100 : 0) + '%' }}/></div></div>)}</div> : <p className="text-summary">{q.type === 'number' ? 'Rata-rata dari jawaban angka yang terisi.' : isTextType(q.type) ? 'Jawaban isian ada di bagian "Tema jawaban peserta" bila ringkasan otomatis dibuat.' : 'Lihat jawaban lengkap di halaman respons.'}</p>}{q.type === 'multiple_choice' && <p className="field-hint">Bisa pilih lebih dari satu opsi, jadi totalnya bisa lewat 100%.</p>}</article>)}</div>}</section>)}</div>
+      <div className="form-report-list">{report.forms.map((f: any) => <section key={f.id} className="form-report"><div className="section-heading"><div><span className="eyebrow">FORMULIR - VERSI {f.version}</span><h2>{f.title}</h2><p className="muted">{f.n} respons dianalisis{f.excluded ? ' - ' + f.excluded + ' dikecualikan' : ''}{f.score_mean !== null ? ' - Rata-rata skor ' + fmtPct(f.score_mean) : ''}</p></div><Link className="text-link no-print" href={'/formulir/' + f.id + '/respons'}>Lihat respons <ChevronRight size={15}/></Link></div>{!f.n ? <div className="panel"><Blank title="Belum ada respons untuk dianalisis" text="" icon={BarChart3}/></div> : <div className="question-stats-grid">{f.questions.map((q: any) => <article className="panel padded question-stat" key={q.id}><h3>{q.label}</h3><p>{q.answered} menjawab - {q.missing} kosong{q.mean !== null ? ' - Rata-rata ' + q.mean : ''}{q.answered ? ` (n = ${q.answered})` : ''}</p>{q.distribution.length ? <div className="distribution-bars">{q.distribution.map((d: any) => <div key={d.option}><div><span>{d.option}</span><span>{d.count} ({fmtPct(pct(d.count, q.answered))})</span></div><div className="bar-track"><span style={{ width: (q.answered ? d.count / q.answered * 100 : 0) + '%' }}/></div></div>)}</div> : null}</article>)}</div>}</section>)}</div>
 
-      <div className="report-method"><h3>Catatan laporan</h3><p>Persentase dihitung dari peserta yang menjawab. Respons yang dikecualikan atau lewat masa simpan tidak masuk hitungan.</p><p>Ringkasan otomatis hanya bantuan awal, jadi tetap perlu ditinjau. Pre/post-test tampil bila datanya ada; itu bukan bukti sebab-akibat.</p><p>Data per {new Date(report.generated_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}, {new Date(report.generated_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}.</p></div>
+      <div className="report-method"><h3>Catatan laporan</h3><p>Data per {new Date(report.generated_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' })}, {new Date(report.generated_at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}.</p></div>
     </div> : null}</>;
 }
 
@@ -293,7 +288,7 @@ export function ResponsesPage({ id, user }: { id: string; user: Member; }) {
       <TabsList variant="line"><TabsTrigger value="summary">Ringkasan</TabsTrigger><TabsTrigger value="individual">Individual <span className="count-badge">{filtered.length}</span></TabsTrigger></TabsList>
 
       <TabsContent value="summary">
-        {!all.length ? <div className="panel"><Blank icon={ClipboardList} title="Belum ada respons" text="Respons akan tampil di sini setelah peserta mengisi formulir." /></div> :
+        {!all.length ? <div className="panel"><Blank icon={ClipboardList} title="Belum ada respons" text="" /></div> :
         <div className="form-report-list">{qs.map((q, i) => {
           const s = summaryFor(q);
           return <section key={q.id} className="panel padded question-stat">
@@ -304,10 +299,9 @@ export function ResponsesPage({ id, user }: { id: string; user: Member; }) {
               {s.rows.filter(r => r.count > 0).map(r => <div key={r.option}><div><span>{r.option}</span><span>{r.count} ({fmtPct(pct(r.count, s.answered || all.length))})</span></div><div className="bar-track"><span style={{ width: ((s.answered ? r.count / s.answered : 0) * 100) + '%' }} /></div></div>)}
             </div>}
             {isTextType(q.type) && <div className="stack" style={{marginTop:16}}>
-              {s.texts.length ? s.texts.slice(0, 8).map((t, idx) => <div key={idx} className="individual-answer" style={{padding:'12px 0'}}><p style={{margin:0}}>{t}</p></div>) : <p className="muted">Belum ada jawaban teks.</p>}
-              {s.texts.length > 8 && <p className="field-hint">Menampilkan 8 dari {s.texts.length} jawaban. {user.role !== 'pimpinan' ? 'Unduh CSV untuk lihat sisanya.' : 'Minta Staf HRP mengunduh CSV untuk lihat sisanya.'}</p>}
+              {s.texts.length ? s.texts.slice(0, 8).map((t, idx) => <div key={idx} className="individual-answer" style={{padding:'12px 0'}}><p style={{margin:0}}>{t}</p></div>) : null}
             </div>}
-            {!s.rows.some(r => r.count > 0) && !isTextType(q.type) && <p className="muted" style={{marginTop:12}}>Belum ada jawaban.</p>}
+            
           </section>;
         })}</div>}
       </TabsContent>

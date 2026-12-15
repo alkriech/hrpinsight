@@ -46,13 +46,13 @@ export function ReviewPage({ user }: { user: Member }) {
     const reports = data?.reports ?? [];
 
     return <>
-        <PageHead title="Review & QC" text="Formulir yang menunggu publikasi dan laporan yang menunggu QC.">
+        <PageHead title="Review & QC">
             <Action variant="outline" onClick={load}><RefreshCw size={16}/> Muat ulang</Action>
         </PageHead>
         {error ? <p className="error-box">{error}</p> : !data ? null : <>
             <section className="panel padded">
-                <div className="section-heading"><div><span className="eyebrow">PUBLIKASI FORMULIR</span><h2>Menunggu review</h2><p className="muted">Cek pertanyaan, kunci jawaban, dan batas waktu sebelum menerbitkan.</p></div><span className="status status-pending">{forms.length} menunggu</span></div>
-                {!forms.length ? <Blank icon={ClipboardCheck} title="Tidak ada formulir menunggu review" text="Pengajuan baru dari Staf HRP akan tampil di sini."/> : <div className="stack" style={{ marginTop: 14 }}>
+                <div className="section-heading"><div><span className="eyebrow">PUBLIKASI FORMULIR</span><h2>Menunggu review</h2></div><span className="status status-pending">{forms.length} menunggu</span></div>
+                {!forms.length ? <Blank icon={ClipboardCheck} title="Tidak ada formulir menunggu review" text=""/> : <div className="stack" style={{ marginTop: 14 }}>
                     {forms.map((f: any) => <article key={f.id} className="panel padded" style={{ boxShadow: 'none' }}>
                         <div className="section-heading" style={{ alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
                             <div><span className="eyebrow">{f.type?.toUpperCase()}</span><h3>{f.title}</h3><p className="muted">{f.training_name} · diajukan {f.submitted_by_name || 'Staf HRP'} · {formatDate(f.submitted_at)}</p></div>
@@ -68,11 +68,11 @@ export function ReviewPage({ user }: { user: Member }) {
             </section>
 
             <section className="panel padded" style={{ marginTop: 18 }}>
-                <div className="section-heading"><div><span className="eyebrow">QUALITY CONTROL</span><h2>Laporan menunggu QC</h2><p className="muted">Tinjau respons dan pengecualian data sebelum menyetujui laporan.</p></div><span className="status status-pending">{reports.length} menunggu</span></div>
-                {!reports.length ? <Blank icon={BarChart3} title="Tidak ada laporan menunggu QC" text="Pengajuan QC dari Staf HRP akan tampil di sini."/> : <div className="stack" style={{ marginTop: 14 }}>
+                <div className="section-heading"><div><span className="eyebrow">QUALITY CONTROL</span><h2>Laporan menunggu QC</h2></div><span className="status status-pending">{reports.length} menunggu</span></div>
+                {!reports.length ? <Blank icon={BarChart3} title="Tidak ada laporan menunggu QC" text=""/> : <div className="stack" style={{ marginTop: 14 }}>
                     {reports.map((r: any) => <article key={r.training_id} className="panel padded" style={{ boxShadow: 'none' }}>
                         <div className="section-heading" style={{ alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
-                            <div><span className="eyebrow">LAPORAN KEGIATAN</span><h3>{r.training_name}</h3><p className="muted">Diajukan {r.requested_by_name || 'Staf HRP'} · {formatDate(r.requested_at)}</p></div>
+                            <div><h3>{r.training_name}</h3><p className="muted">Diajukan {r.requested_by_name || 'Staf HRP'} · {formatDate(r.requested_at)}</p></div>
                             <div className="dialog-actions" style={{ margin: 0 }}>
                                 <Link className="text-link" href={'/laporan?kegiatan=' + r.training_id}>Lihat laporan <ArrowUpRight size={15}/></Link>
                                 <Action busy={busy === 'report:' + r.training_id} onClick={() => approveReport(r.training_id)}><CheckCircle2 size={16}/> Setujui QC</Action>
@@ -87,7 +87,7 @@ export function ReviewPage({ user }: { user: Member }) {
         <Modal open={!!target} onOpenChange={v => { if (!v) setTarget(null); }} title={target?.type === 'form' ? 'Tolak pengajuan formulir' : 'Tolak QC laporan'}>
             <div className="stack">
                 <p className="muted">{target?.title}</p>
-                <Field label="Catatan" hint="Minimal 5 karakter. Catatan terlihat oleh Staf HRP."><Textarea rows={4} value={note} onChange={e => setNote(e.target.value)}/></Field>
+                <Field label="Catatan"><Textarea rows={4} value={note} onChange={e => setNote(e.target.value)}/></Field>
                 <Action variant="destructive" busy={busy === 'reject'} onClick={reject}>Tolak &amp; kembalikan</Action>
             </div>
         </Modal>
