@@ -3,16 +3,13 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowRight, ArrowUpRight, BarChart3, CalendarDays, ClipboardList,
-  Loader2, MessagesSquare, RefreshCw, ShieldCheck,
+  ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check, ClipboardList,
+  FileText, KeyRound, Loader2, LockKeyhole, MessagesSquare, RefreshCw, ShieldCheck,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from './app-ui';
 import { BrandMark } from './brand';
-import {
-  AnalysisMock, FormPreview, HeroDashboard, PrivacyMock, PrivacyTileMock, RecapMock,
-  WorkspaceMock,
-} from './landing-mocks';
+import { SkylineHero } from './skyline-hero';
 import './landing.css';
 
 type Landing = { name: string; request_url: string; feedback_url: string };
@@ -40,25 +37,27 @@ function FormLink({ href, label, state, secondary = false }: {
         </Button>
       ) : (
         <Button className={className} disabled>
-          {state === 'loading' ? <><Loader2 size={17} className="landing-spinner" aria-hidden="true" />Memuat…</> : label}
+          {state === 'loading' ? <><Loader2 size={17} className="landing-spinner" aria-hidden="true" />Memuat formulir…</> : label}
         </Button>
       )}
       <span className="landing-action-note" role="status">
-        {state === 'loading' ? 'Memuat…' : state === 'error' ? 'Gagal dimuat.' : href ? 'Tanpa akun' : 'Belum dibuka.'}
+        {state === 'loading' ? 'Menyiapkan tautan…' : state === 'error' ? 'Tautan gagal dimuat.' : href ? 'Tanpa akun' : 'Formulir belum dibuka.'}
       </span>
     </div>
   );
 }
 
-export default function LandingPage() {
+export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | 'skyline' } = {}) {
   const pageRef = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<Landing | null>(null);
   const [state, setState] = useState<LoadState>('loading');
   const [attempt, setAttempt] = useState(0);
   const [scrolled, setScrolled] = useState(false);
+  const skyline = hero === 'skyline';
 
   useEffect(() => {
     let active = true;
+    setState('loading');
     api('public/landing')
       .then((result: Landing) => {
         if (active) { setData(result); setState('ready'); }
@@ -105,110 +104,119 @@ export default function LandingPage() {
         </div>
       </header>
       <main id="landing-main" tabIndex={-1}>
-        <section className="landing-hero" aria-labelledby="landing-title">
+        <section className={`landing-hero${skyline ? ' landing-hero-skyline' : ''}`} aria-labelledby="landing-title">
           <div className="landing-container">
-            <div className="landing-hero-copy landing-reveal">
-              <h1 id="landing-title" className="landing-title">Kelola pelatihan, <br /><span>baca hasilnya.</span></h1>
-              <div className="landing-hero-actions">
-                <Button asChild className="landing-button"><a href="#formulir">Lihat formulir<ArrowRight size={18} aria-hidden="true" /></a></Button>
-                <Button asChild className="landing-button landing-button-secondary"><Link href="/ringkasan">Masuk<ArrowRight size={18} aria-hidden="true" /></Link></Button>
+            {skyline ? (
+              <SkylineHero />
+            ) : (
+              <div className="landing-hero-copy">
+                <span className="landing-eyebrow">HAFECS Research &amp; Publication</span>
+                <h1 id="landing-title">Kelola pelatihan<br />dan evaluasi tim.</h1>
+                <p>Catat kegiatan, susun formulir, lalu baca hasil evaluasi di satu tempat. Formulir layanan bisa diisi tanpa akun.</p>
+                <div className="landing-hero-actions">
+                  <Button asChild className="landing-button"><a href="#formulir">Lihat formulir<ArrowRight size={18} aria-hidden="true" /></a></Button>
+                  <Button asChild className="landing-button landing-button-secondary"><Link href="/ringkasan">Masuk ke workspace</Link></Button>
+                </div>
+                <p className="landing-hero-note"><Check size={15} aria-hidden="true" />Formulir bisa diisi tanpa akun</p>
               </div>
+            )}
+            <section id="formulir" className="landing-form-hub landing-reveal" aria-labelledby="services-title" aria-busy={state === 'loading'}>
+              <div className="landing-hub-top">
+                <span><span className="landing-status-dot" aria-hidden="true" />HRP Insight</span>
+                <span><LockKeyhole size={14} aria-hidden="true" />Layanan formulir</span>
+              </div>
+              <div className="landing-hub-content">
+                <div className="landing-hub-heading">
+                  <div><span className="landing-eyebrow">Layanan HRP</span><h2 id="services-title">Pilih formulir</h2></div>
+                  <span className="landing-hub-caption">Pengajuan kegiatan untuk atasan. Masukan untuk peserta.</span>
+                </div>
+                {state === 'error' && (
+                  <div className="landing-load-error">
+                    <p role="alert">Formulir gagal dimuat. Coba lagi.</p>
+                    <Button className="landing-button landing-button-secondary" onClick={() => setAttempt(value => value + 1)}><RefreshCw size={16} aria-hidden="true" />Coba lagi</Button>
+                  </div>
+                )}
+                <div className="landing-service-grid">
+                  <article id="pengajuan" className="landing-service landing-service-request" aria-labelledby="request-title">
+                    <div className="landing-service-top"><span className="landing-icon landing-icon-blue"><CalendarDays size={24} aria-hidden="true" /></span><span>Bagi atasan</span></div>
+                    <h3 id="request-title">Pengajuan kegiatan</h3>
+                    <p>Ajukan pelatihan atau pengembangan tim ke penyelenggara.</p>
+                    <FormLink href={data?.request_url || '/ajukan'} label="Ajukan kegiatan" state={state} />
+                  </article>
+                  <article id="masukan" className="landing-service landing-service-feedback" aria-labelledby="feedback-title">
+                    <div className="landing-service-top"><span className="landing-icon landing-icon-purple"><MessagesSquare size={24} aria-hidden="true" /></span><span>Bagi peserta</span></div>
+                    <h3 id="feedback-title">Saran dan masukan</h3>
+                    <p>Ceritakan pengalaman pelatihan Anda, atau beri saran perbaikan.</p>
+                    <FormLink href={data?.feedback_url || '/masukan'} label="Kirim masukan" state={state} secondary />
+                  </article>
+                </div>
+              </div>
+            </section>
+            {!skyline && <div className="landing-hero-bottom"><span>Pelatihan</span><span>Survei</span><span>Asesmen</span></div>}
+          </div>
+        </section>
+        <section className="landing-overview landing-section landing-container landing-reveal" aria-labelledby="overview-title">
+          <div className="landing-section-intro">
+            <span className="landing-eyebrow">Alur kerja HRP</span>
+            <h2 id="overview-title">Dari pengajuan<br />sampai evaluasi.</h2>
+            <p>Informasi kegiatan, formulir, dan hasil evaluasi ada di satu tempat. Tim HRP tidak perlu berpindah aplikasi.</p>
+          </div>
+          <div className="landing-capabilities">
+            <article><ClipboardList size={26} aria-hidden="true" /><h3>Rekap kegiatan</h3><p>Semua data kegiatan tercatat di satu tabel yang bisa diedit langsung.</p></article>
+            <article><BarChart3 size={26} aria-hidden="true" /><h3>Analisis respons</h3><p>Lihat hasil evaluasi, lalu susun laporan yang siap dicetak.</p></article>
+            <article><ShieldCheck size={26} aria-hidden="true" /><h3>Privasi data</h3><p>Respons terenkripsi. Masa simpannya Anda yang atur.</p></article>
+          </div>
+        </section>
+        <section id="workspace" className="landing-workspace-section landing-section landing-container landing-split landing-reveal" aria-labelledby="workspace-title">
+          <div className="landing-section-copy">
+            <span className="landing-eyebrow">Untuk tim HRP</span>
+            <h2 id="workspace-title">Satu tempat untuk<br />semua kegiatan.</h2>
+            <p>Masuk untuk mencatat kegiatan, membuat formulir, dan membaca hasilnya.</p>
+            <ul className="landing-check-list">
+              <li><Check size={17} aria-hidden="true" />Rekap kegiatan dan peserta</li>
+              <li><Check size={17} aria-hidden="true" />Formulir serta respons</li>
+              <li><Check size={17} aria-hidden="true" />Laporan evaluasi siap cetak</li>
+            </ul>
+            <Button asChild className="landing-button"><Link href="/ringkasan">Masuk ke workspace<ArrowRight size={18} aria-hidden="true" /></Link></Button>
+          </div>
+          <div className="landing-workspace-visual">
+            <div className="landing-workspace-card">
+              <div className="landing-workspace-card-heading"><span className="landing-icon landing-icon-blue"><ClipboardList size={22} aria-hidden="true" /></span><div><span>HRP Insight</span><h3>Workspace pengelola</h3></div></div>
+              <ul className="landing-module-list">
+                <li><CalendarDays size={21} aria-hidden="true" /><div><strong>Rekap kegiatan</strong><span>Jadwal, peserta, dan catatan</span></div></li>
+                <li><FileText size={21} aria-hidden="true" /><div><strong>Formulir dan respons</strong><span>Dari draf sampai terbit</span></div></li>
+                <li><BarChart3 size={21} aria-hidden="true" /><div><strong>Laporan evaluasi</strong><span>Ringkasan dan temuan</span></div></li>
+              </ul>
+              <div className="landing-workspace-card-footer"><LockKeyhole size={15} aria-hidden="true" />Masuk dengan akun pengelola</div>
             </div>
-            <HeroDashboard />
+            <div className="landing-floating-note"><span><Check size={16} aria-hidden="true" /></span>Tidak ada data yang tercecer.</div>
           </div>
         </section>
-
-        <section id="formulir" className="landing-form-showcase landing-section landing-container landing-reveal" aria-labelledby="services-title" aria-busy={state === 'loading'}>
-          <div className="landing-showcase-head">
-            <div className="landing-heading-group">
-              <span className="landing-section-label">Layanan formulir</span>
-              <h2 id="services-title">Pilih formulir</h2>
-            </div>
-            <span className="landing-badge">Tanpa akun</span>
+        <section id="privasi" className="landing-privacy-section landing-section landing-container landing-split landing-reveal" aria-labelledby="privacy-title">
+          <div className="landing-privacy-visual">
+            <span className="landing-shield"><ShieldCheck size={44} strokeWidth={1.6} aria-hidden="true" /></span>
+            <h3>Privasi dalam pengelolaan data</h3>
+            <dl className="landing-privacy-list">
+              <div><dt><LockKeyhole size={18} aria-hidden="true" />Respons</dt><dd>Terenkripsi</dd></div>
+              <div><dt><CalendarDays size={18} aria-hidden="true" />Masa simpan</dt><dd>Dapat diatur</dd></div>
+              <div><dt><KeyRound size={18} aria-hidden="true" />Workspace</dt><dd>Perlu login</dd></div>
+            </dl>
           </div>
-          {state === 'error' && (
-            <div className="landing-load-error">
-              <span role="alert">Formulir gagal dimuat.</span>
-              <Button className="landing-button landing-button-secondary" onClick={() => { setState('loading'); setAttempt(value => value + 1); }}><RefreshCw size={16} aria-hidden="true" />Coba lagi</Button>
-            </div>
-          )}
-          <div className="landing-service-grid">
-            <article id="pengajuan" className="landing-service landing-service-request" aria-labelledby="request-title">
-              <div className="landing-service-top">
-                <span className="landing-icon landing-icon-blue"><CalendarDays size={20} aria-hidden="true" /></span>
-                <span className="landing-pill">Bagi atasan</span>
-              </div>
-              <h3 id="request-title">Pengajuan kegiatan</h3>
-              <FormPreview kind="request" />
-              <FormLink href={data?.request_url || '/ajukan'} label="Ajukan kegiatan" state={state} />
-            </article>
-            <article id="masukan" className="landing-service landing-service-feedback" aria-labelledby="feedback-title">
-              <div className="landing-service-top">
-                <span className="landing-icon landing-icon-purple"><MessagesSquare size={20} aria-hidden="true" /></span>
-                <span className="landing-pill">Bagi peserta</span>
-              </div>
-              <h3 id="feedback-title">Saran dan masukan</h3>
-              <FormPreview kind="feedback" />
-              <FormLink href={data?.feedback_url || '/masukan'} label="Kirim masukan" state={state} secondary />
-            </article>
+          <div className="landing-section-copy">
+            <span className="landing-eyebrow">Privasi data</span>
+            <h2 id="privacy-title">Data pelatihan<br />punya batas akses.</h2>
+            <p>Peserta membuka formulir lewat tautan yang dibagikan. Pengelolaan kegiatan dan respons hanya di workspace, dengan akun.</p>
+            <p>Respons tersimpan terenkripsi. Pengelola menentukan berapa lama data disimpan.</p>
+            <a className="landing-text-link" href="#formulir">Lihat formulir<ArrowRight size={18} aria-hidden="true" /></a>
           </div>
         </section>
-
-        <section className="landing-feature-showcase landing-section landing-container landing-reveal" aria-labelledby="features-title">
-          <div className="landing-heading-group">
-            <span className="landing-section-label">Workspace</span>
-            <h2 id="features-title">Alur kerja</h2>
-          </div>
-          <div className="landing-bento">
-            <article className="landing-feature is-recap" aria-labelledby="recap-title">
-              <div className="landing-feature-head">
-                <span className="landing-feature-icon"><ClipboardList size={18} aria-hidden="true" /></span>
-                <h3 id="recap-title">Rekap kegiatan</h3>
-                <span className="landing-mini-tag">Contoh data</span>
-              </div>
-              <RecapMock />
-            </article>
-            <article className="landing-feature is-analysis" aria-labelledby="analysis-title">
-              <div className="landing-feature-head">
-                <span className="landing-feature-icon is-violet"><BarChart3 size={18} aria-hidden="true" /></span>
-                <h3 id="analysis-title">Analisis respons</h3>
-              </div>
-              <AnalysisMock />
-            </article>
-            <article className="landing-feature is-privacy" aria-labelledby="feature-privacy-title">
-              <div className="landing-feature-head">
-                <span className="landing-feature-icon is-green"><ShieldCheck size={18} aria-hidden="true" /></span>
-                <h3 id="feature-privacy-title">Privasi data</h3>
-                <span className="landing-mini-tag">Contoh data</span>
-              </div>
-              <PrivacyTileMock />
-            </article>
-          </div>
-        </section>
-
-        <section id="workspace" className="landing-workspace-section landing-section landing-container landing-reveal" aria-labelledby="workspace-title">
-          <div className="landing-showcase-head">
-            <div className="landing-heading-group">
-              <span className="landing-section-label">Untuk tim HRP</span>
-              <h2 id="workspace-title">Workspace HRP</h2>
-            </div>
-            <Button asChild className="landing-button"><Link href="/ringkasan">Masuk<ArrowRight size={18} aria-hidden="true" /></Link></Button>
-          </div>
-          <WorkspaceMock />
-        </section>
-
-        <section id="privasi" className="landing-privacy-section landing-section landing-container landing-reveal" aria-labelledby="privacy-title">
-          <div className="landing-heading-group">
-            <span className="landing-section-label">Privasi data</span>
-            <h2 id="privacy-title">Privasi dan akses</h2>
-          </div>
-          <div className="landing-privacy-panel"><PrivacyMock /></div>
-        </section>
-
         <section className="landing-bottom-cta landing-reveal" aria-labelledby="cta-title">
           <div className="landing-container">
-            <h2 id="cta-title">Ajukan kegiatan atau kirim masukan.</h2>
+            <span className="landing-eyebrow">Formulir layanan HRP</span>
+            <h2 id="cta-title">Ajukan kegiatan.<br />Sampaikan masukan.</h2>
+            <p>Pilih sesuai kebutuhan. Keduanya tanpa akun.</p>
             <Button asChild className="landing-button"><a href="#formulir">Buka formulir layanan<ArrowRight size={18} aria-hidden="true" /></a></Button>
+            <span className="landing-cta-note">Isi langsung dari browser.</span>
           </div>
         </section>
       </main>
@@ -217,10 +225,11 @@ export default function LandingPage() {
           <div className="landing-footer-top">
             <div className="landing-footer-brand">
               <BrandMark className="landing-brand" />
+              <p>Kegiatan dan evaluasi pelatihan HRP.</p>
               <img src="/images/logo-hrp.jpg" alt="HAFECS Research & Publication" width={125} height={60} />
             </div>
             <nav aria-label="Formulir layanan"><h2>Formulir layanan</h2><a href="#pengajuan">Pengajuan kegiatan</a><a href="#masukan">Saran dan masukan</a></nav>
-            <nav aria-label="Workspace HRP"><h2>HRP Insight</h2><a href="#workspace">Workspace</a><a href="#privasi">Privasi data</a><Link href="/ringkasan">Masuk</Link></nav>
+            <nav aria-label="Workspace HRP"><h2>HRP Insight</h2><a href="#workspace">Tentang workspace</a><a href="#privasi">Privasi data</a><Link href="/ringkasan">Masuk</Link></nav>
           </div>
           <div className="landing-footer-bottom"><span>{data?.name || 'HAFECS Research & Publication'}</span><a href="#landing-main">Kembali ke atas<ArrowUpRight size={14} aria-hidden="true" /></a></div>
         </div>
