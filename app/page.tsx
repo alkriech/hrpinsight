@@ -1,7 +1,8 @@
-﻿import LandingPage from '@/components/landing';
+import LandingPage from '@/components/landing';
 
 export const dynamic = 'force-dynamic';
 
 export default function Page() {
-  return <LandingPage />;
+  return <LandingPage hero="skyline" />;
 }
+
