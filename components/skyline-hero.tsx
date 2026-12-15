@@ -1,9 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowRight, BarChart3, CalendarDays, Check, ClipboardList, FileText,
+  ArrowRight, BarChart3, CalendarDays, ClipboardList, FileText,
   LayoutDashboard, LockKeyhole, MessagesSquare, Sparkles, TrendingUp, Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -37,12 +36,6 @@ const STATS = [
  * assistive technology and cannot receive keyboard focus.
  */
 export function SkylineHero() {
-  const reduceMotion = useReducedMotion();
-  const float = reduceMotion
-    ? undefined
-    : { y: [0, -7, 0] };
-  const floatTransition = { duration: 6, repeat: Infinity, ease: 'easeInOut' as const };
-
   return (
     <div className="skyline-hero">
       <div className="skyline-sky" aria-hidden="true">
@@ -57,24 +50,19 @@ export function SkylineHero() {
           HAFECS Research &amp; Publication
         </span>
         <h1 id="landing-title" className="skyline-title">
-          Kelola pelatihan,<br /><span>baca hasilnya.</span>
+          Aplikasi pengelolaan dan evaluasi pelatihan
         </h1>
         <p className="skyline-lede">
-          Catat kegiatan, susun formulir, lalu baca hasil evaluasi di satu tempat.
-          Formulir layanan bisa diisi tanpa akun.
+          HRP Insight dipakai tim HRP untuk mencatat kegiatan pelatihan, membuat formulir, dan melihat hasil evaluasi peserta. Formulir layanan dapat diisi tanpa membuat akun.
         </p>
         <div className="skyline-actions">
           <Button asChild className="landing-button">
-            <a href="#formulir">Lihat formulir<ArrowRight size={18} aria-hidden="true" /></a>
+            <a href="#formulir">Buka formulir<ArrowRight size={18} aria-hidden="true" /></a>
           </Button>
           <Button asChild className="landing-button landing-button-secondary">
             <Link href="/ringkasan">Masuk ke workspace</Link>
           </Button>
         </div>
-        <p className="landing-hero-note">
-          <Check size={15} aria-hidden="true" />
-          Formulir bisa diisi tanpa akun
-        </p>
       </div>
 
       <div className="skyline-stage" aria-hidden="true">
@@ -85,7 +73,6 @@ export function SkylineHero() {
               <LockKeyhole size={11} />
               hrp-insight / ringkasan
             </span>
-            <span className="skyline-window-demo"><i />Mode demo</span>
           </div>
 
           <div className="skyline-app">
@@ -170,16 +157,7 @@ export function SkylineHero() {
           </div>
         </div>
 
-        <motion.div className="skyline-float skyline-float-a" animate={float} transition={floatTransition}>
-          <span><Check size={13} /></span>Formulir terbit
-        </motion.div>
-        <motion.div
-          className="skyline-float skyline-float-b"
-          animate={float ? { y: [0, 6, 0] } : undefined}
-          transition={{ ...floatTransition, duration: 7, delay: 0.8 }}
-        >
-          <span><MessagesSquare size={13} /></span>246 respons masuk
-        </motion.div>
+
       </div>
 
       <ul className="skyline-marquee" role="list" aria-label="Alur kerja HRP">
