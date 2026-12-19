@@ -144,6 +144,23 @@
 .public-success-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
 .public-success-actions a { color: inherit; text-decoration: none; }
 
+.public-tracking {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  max-width: 28rem;
+  margin-top: 6px !important;
+  padding: 12px 14px;
+  border: 1px solid #cbe2d4;
+  border-radius: 10px;
+  background: #f3faf6;
+  font-variant-numeric: tabular-nums;
+}
+
+.public-tracking strong { color: #173a2c; font-size: 1.0625rem; letter-spacing: .02em; }
+.public-tracking span { color: #6d7f8d; font-size: .8125rem; }
+
 .public-privacy {
   margin-top: 28px;
   padding-top: 18px;

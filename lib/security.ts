@@ -2,8 +2,33 @@ export class HttpError extends Error {
     constructor(public status: number, message: string) { super(message); }
 }
 export function fail(status: number, message: string): never { throw new HttpError(status, message); }
-export function requireMutationOrigin(request: Request, allowedOrigin: string) { if (request.headers.get('origin') !== allowedOrigin || request.headers.get('sec-fetch-site') === 'cross-site' || request.headers.get('x-hrportal-request') !== '1')
-    fail(403, 'Permintaan tidak dapat diverifikasi. Muat ulang halaman dan coba lagi.'); }
+function normalizedOrigins(value: string | undefined): Set<string> {
+    const origins = new Set<string>();
+    for (const candidate of String(value ?? '').split(',')) {
+        const trimmed = candidate.trim();
+        if (!trimmed)
+            continue;
+        try {
+            origins.add(new URL(trimmed).origin);
+        }
+        catch {
+            // Ignore malformed configuration entries; the request origin below is still checked.
+        }
+    }
+    return origins;
+}
+export function requireMutationOrigin(request: Request, allowedOrigin?: string) {
+    const origin = request.headers.get('origin');
+    const allowed = normalizedOrigins(allowedOrigin);
+    try {
+        allowed.add(new URL(request.url).origin);
+    }
+    catch {
+        // An invalid request URL cannot establish a same-origin mutation.
+    }
+    if (!origin || !allowed.has(origin) || request.headers.get('sec-fetch-site') === 'cross-site' || request.headers.get('x-hrportal-request') !== '1')
+        fail(403, 'Permintaan tidak dapat diverifikasi. Muat ulang halaman dan coba lagi.');
+}
 export const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), v => v.toString(16).padStart(2, '0')).join('');
 export async function sha256(s: string) { return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))), v => v.toString(16).padStart(2, '0')).join(''); }
 function keyBytes(secret: string) { if (!/^[a-f0-9]{64}$/i.test(secret))

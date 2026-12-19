@@ -61,12 +61,18 @@ function Shell({ icon: Icon, eyebrow, title, text, children }: {
   );
 }
 
-function Success({ title, text, again }: { title: string; text: string; again: () => void }) {
+function Success({ title, text, code, again }: { title: string; text: string; code: string; again: () => void }) {
   return (
     <div className="public-success" role="status">
       <CheckCircle2 size={44} aria-hidden="true" />
       <h2>{title}</h2>
       <p>{text}</p>
+      {code && (
+        <p className="public-tracking">
+          Kode pelacakan: <strong>{code}</strong>
+          <span>Simpan kode ini untuk keperluan tindak lanjut.</span>
+        </p>
+      )}
       <div className="public-success-actions">
         <Action variant="outline" onClick={again}>Kirim lagi</Action>
         <Action asChild><Link href="/">Kembali ke beranda</Link></Action>
@@ -83,6 +89,7 @@ export function PublicRequestPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+  const [trackingCode, setTrackingCode] = useState('');
   const set = (key: keyof typeof form, value: string) => setForm(value_ => ({ ...value_, [key]: value }));
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -90,7 +97,7 @@ export function PublicRequestPage() {
     setBusy(true);
     setError('');
     try {
-      await api('public/request', 'POST', {
+      const result = await api('public/request', 'POST', {
         name: form.name,
         unit: form.unit,
         position: form.position,
@@ -101,9 +108,10 @@ export function PublicRequestPage() {
         reason: form.reason,
         hp,
       });
+      setTrackingCode(String(result?.tracking_code ?? ''));
       setSent(true);
     } catch (e) {
-      setError(message(e));
+      setError(message(e) || 'Pengajuan gagal dikirim, coba lagi.');
     } finally {
       setBusy(false);
     }
@@ -112,7 +120,7 @@ export function PublicRequestPage() {
   return (
     <Shell icon={CalendarDays} eyebrow="Untuk atasan atau perwakilan unit" title="Pengajuan kegiatan" text="Ajukan pelatihan atau pengembangan tim. Tim HRP akan menghubungi Anda lewat kontak di bawah.">
       {sent ? (
-        <Success title="Pengajuan terkirim" text="Terima kasih. Tim HRP akan meninjau pengajuan ini dan menghubungi Anda." again={() => {
+        <Success title="Pengajuan terkirim" text="Terima kasih. Tim HRP akan meninjau pengajuan ini dan menghubungi Anda." code={trackingCode} again={() => {
           setForm({ name: '', unit: '', position: '', contact: '', topic: '', participant_count: '', preferred_date: '', reason: '' });
           setSent(false);
         }} />
@@ -150,6 +158,7 @@ export function PublicFeedbackPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+  const [trackingCode, setTrackingCode] = useState('');
   const set = (key: keyof typeof form, value: string) => setForm(value_ => ({ ...value_, [key]: value }));
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -157,10 +166,11 @@ export function PublicFeedbackPage() {
     setBusy(true);
     setError('');
     try {
-      await api('public/feedback', 'POST', { ...form, hp });
+      const result = await api('public/feedback', 'POST', { ...form, hp });
+      setTrackingCode(String(result?.tracking_code ?? ''));
       setSent(true);
     } catch (e) {
-      setError(message(e));
+      setError(message(e) || 'Masukan gagal dikirim, coba lagi.');
     } finally {
       setBusy(false);
     }
@@ -169,7 +179,7 @@ export function PublicFeedbackPage() {
   return (
     <Shell icon={MessagesSquare} eyebrow="Untuk peserta pelatihan" title="Saran dan masukan" text="Ceritakan pengalaman pelatihan Anda atau beri saran perbaikan. Masukan Anda dipakai untuk menyusun kegiatan berikutnya.">
       {sent ? (
-        <Success title="Masukan terkirim" text="Terima kasih. Masukan Anda akan ditinjau tim HRP." again={() => {
+        <Success title="Masukan terkirim" text="Terima kasih. Masukan Anda akan ditinjau tim HRP." code={trackingCode} again={() => {
           setForm({ name: '', contact: '', training: '', message: '' });
           setSent(false);
         }} />

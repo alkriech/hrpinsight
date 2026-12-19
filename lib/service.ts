@@ -69,6 +69,14 @@ export function createService(env: AppEnv) {
     const db = env.DB;
     const stmt = (sql: string, ...args: unknown[]) => db.prepare(sql).bind(...args);
     const one = async (sql: string, ...args: unknown[]) => stmt(sql, ...args).first();
+    const nextTrackingCode = async (table: 'activity_requests' | 'public_feedback', prefix: 'HRP' | 'MAS') => {
+        const year = new Date().getFullYear();
+        const row = await one(`SELECT COUNT(*) + 1 AS next_number FROM ${table} WHERE created_at >= ?`, `${year}-01-01T00:00:00.000Z`);
+        const number = Math.max(1, Number(row?.next_number ?? 1));
+        const candidate = `${prefix}-${year}-${String(number).padStart(4, '0')}`;
+        const taken = await one(`SELECT 1 FROM ${table} WHERE tracking_code=?`, candidate);
+        return taken ? `${prefix}-${year}-${randomToken().slice(0, 8).toUpperCase()}` : candidate;
+    };
     const all = async (sql: string, ...args: unknown[]) => (await stmt(sql, ...args).all()).results;
     const run = async (sql: string, ...args: unknown[]) => stmt(sql, ...args).run();
     const auditStmt = (user: any, action: string, target: string | null = null, detail = '') => stmt('INSERT INTO audit (id,actor_id,actor_name,action,target_id,detail,created_at) VALUES (?,?,?,?,?,?,?)', id(), user?.id ?? null, user?.name ?? (user ? 'Peserta' : 'Sistem'), action, target, detail, now());
@@ -746,8 +754,29 @@ export function createService(env: AppEnv) {
                 fail(400, 'Pengiriman gagal. Muat ulang halaman.');
             const p = publicRequestInput.parse(b);
             const rid = id(), time = now();
-            await db.batch([stmt('INSERT INTO activity_requests (id,name,unit,position,contact,topic,participant_count,preferred_date,reason,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)', rid, p.name, p.unit, p.position, p.contact, p.topic, p.participant_count ?? null, p.preferred_date, p.reason, 'new', time), auditStmt(null, 'request.submit', rid, p.topic.slice(0, 120))]);
-            return json({ ok: true }, 201);
+            try {
+                let trackingCode = '';
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    trackingCode = await nextTrackingCode('activity_requests', 'HRP');
+                    try {
+                        await db.batch([stmt('INSERT INTO activity_requests (id,name,unit,position,contact,topic,participant_count,preferred_date,reason,status,tracking_code,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', rid, p.name, p.unit, p.position, p.contact, p.topic, p.participant_count ?? null, p.preferred_date, p.reason, 'new', trackingCode, time), auditStmt(null, 'request.submit', rid, `${p.topic.slice(0, 120)} [${trackingCode}]`)]);
+                        break;
+                    }
+                    catch (error) {
+                        if (/unique|constraint/i.test(String(error)) && attempt < 2)
+                            continue;
+                        throw error;
+                    }
+                }
+                structured('info', 'public_request.accepted', { request_id: rid, tracking_code: trackingCode });
+                return json({ ok: true, tracking_code: trackingCode }, 201);
+            }
+            catch (error) {
+                if (error instanceof HttpError || error instanceof z.ZodError)
+                    throw error;
+                structured('error', 'public_request.failed', { error: error instanceof Error ? error.name : 'Unknown', detail: error instanceof Error ? error.message : String(error) });
+                fail(503, 'Pengajuan gagal dikirim, coba lagi.');
+            }
         }
         if (parts[0] === 'public' && parts[1] === 'feedback' && method === 'POST') {
             await rate('public-feedback:' + (request.headers.get('cf-connecting-ip') ?? 'unknown'), 30, 3600);
@@ -756,8 +785,29 @@ export function createService(env: AppEnv) {
                 fail(400, 'Pengiriman gagal. Muat ulang halaman.');
             const p = publicFeedbackInput.parse(b);
             const rid = id(), time = now();
-            await db.batch([stmt('INSERT INTO public_feedback (id,name,contact,training,message,status,created_at) VALUES (?,?,?,?,?,?,?)', rid, p.name, p.contact, p.training, p.message, 'new', time), auditStmt(null, 'feedback.submit', rid, p.training.slice(0, 120))]);
-            return json({ ok: true }, 201);
+            try {
+                let trackingCode = '';
+                for (let attempt = 0; attempt < 3; attempt++) {
+                    trackingCode = await nextTrackingCode('public_feedback', 'MAS');
+                    try {
+                        await db.batch([stmt('INSERT INTO public_feedback (id,name,contact,training,message,status,tracking_code,created_at) VALUES (?,?,?,?,?,?,?,?)', rid, p.name, p.contact, p.training, p.message, 'new', trackingCode, time), auditStmt(null, 'feedback.submit', rid, `${p.training.slice(0, 120)} [${trackingCode}]`)]);
+                        break;
+                    }
+                    catch (error) {
+                        if (/unique|constraint/i.test(String(error)) && attempt < 2)
+                            continue;
+                        throw error;
+                    }
+                }
+                structured('info', 'public_feedback.accepted', { feedback_id: rid, tracking_code: trackingCode });
+                return json({ ok: true, tracking_code: trackingCode }, 201);
+            }
+            catch (error) {
+                if (error instanceof HttpError || error instanceof z.ZodError)
+                    throw error;
+                structured('error', 'public_feedback.failed', { error: error instanceof Error ? error.name : 'Unknown', detail: error instanceof Error ? error.message : String(error) });
+                fail(503, 'Masukan gagal dikirim, coba lagi.');
+            }
         }
         if (parts[0] === 'public') {
             const fid = parts[1];
@@ -1506,8 +1556,11 @@ export function createService(env: AppEnv) {
         return secureResponse(await handle(request), request.url);
     }
     catch (error) {
-        if (error instanceof HttpError)
+        if (error instanceof HttpError) {
+            if (error.status >= 500 || (error.status === 403 && !['GET', 'HEAD'].includes(request.method)))
+                structured('warn', 'request.rejected', { status: error.status, method: request.method, path: new URL(request.url).pathname });
             return secureResponse(json({ error: error.message }, error.status), request.url);
+        }
         if (error instanceof z.ZodError)
             return secureResponse(json({ error: error.issues[0]?.message ?? 'Data tidak valid.' }, 400), request.url);
         structuredLog('error', 'request.failed', { method: request.method, path: new URL(request.url).pathname, error: error instanceof Error ? error.name : 'Unknown', detail: error instanceof Error ? error.message : String(error) });
