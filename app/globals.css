@@ -95,11 +95,17 @@
 }
 
 @font-face{font-family:Geist;src:url('/fonts/geist-latin.woff2') format('woff2');font-weight:100 900;font-display:swap}
-:root{--font-sans:Geist,Arial,Helvetica,sans-serif;--foreground:#202020;--primary:#1c507f;--primary-foreground:#fff;--sidebar-primary:#1c507f;--sidebar-primary-foreground:#fff;--sidebar-accent-foreground:#1c507f;--chart-1:#1c507f;--chart-2:#73cbb0;--chart-3:#c6d3ff;--radius:.7rem}
-@theme inline{--font-sans:Geist,Arial,Helvetica,sans-serif}
+@font-face{font-family:Poppins;src:url('/fonts/poppins-latin-400.woff2') format('woff2');font-style:normal;font-weight:400;font-display:swap}
+@font-face{font-family:Poppins;src:url('/fonts/poppins-latin-500.woff2') format('woff2');font-style:normal;font-weight:500;font-display:swap}
+@font-face{font-family:Poppins;src:url('/fonts/poppins-latin-600.woff2') format('woff2');font-style:normal;font-weight:600;font-display:swap}
+@font-face{font-family:Poppins;src:url('/fonts/poppins-latin-700.woff2') format('woff2');font-style:normal;font-weight:700;font-display:swap}
+@font-face{font-family:Poppins;src:url('/fonts/poppins-latin-800.woff2') format('woff2');font-style:normal;font-weight:800;font-display:swap}
+@font-face{font-family:Poppins;src:url('/fonts/poppins-latin-700-italic.woff2') format('woff2');font-style:italic;font-weight:700;font-display:swap}
+:root{--font-sans:Poppins,Geist,Arial,Helvetica,sans-serif;--foreground:#202020;--primary:#1c507f;--primary-foreground:#fff;--sidebar-primary:#1c507f;--sidebar-primary-foreground:#fff;--sidebar-accent-foreground:#1c507f;--chart-1:#1c507f;--chart-2:#73cbb0;--chart-3:#c6d3ff;--radius:.7rem}
+@theme inline{--font-sans:Poppins,Geist,Arial,Helvetica,sans-serif}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:100px}
-body{margin:0;font-family:Geist,Arial,sans-serif;background:#f8f9fc;color:#202020;font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+body{margin:0;font-family:Poppins,Geist,Arial,sans-serif;background:#f8f9fc;color:#202020;font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
 button,a,input,textarea{touch-action:manipulation}
 button,a{transition:color .18s ease,background .18s ease,box-shadow .18s ease,transform .18s ease}
 button:not(:disabled),a{cursor:pointer}

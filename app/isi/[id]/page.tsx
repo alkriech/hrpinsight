@@ -1,4 +1,11 @@
+import type { Metadata } from 'next';
 import { ParticipantPage } from '@/components/participant';
+
+export const metadata: Metadata = {
+  title: 'Formulir peserta',
+  robots: { index: false, follow: false },
+};
+
 export const dynamic = 'force-dynamic';
 export default async function Page({ params }: {
     params: Promise<{

@@ -115,4 +115,10 @@ Hasil ini telah melewati pemeriksaan TypeScript, build, dan pengujian integrasi 
 
 Gunakan Node.js 22.13 atau lebih baru serta Linux/WSL karena script starter menggunakan bash, flock, dan timeout. Pertahankan lockfile. `npm run install:ci` memasang dependency, `npm run db:generate` menghasilkan migrasi schema, `npm run typecheck` memeriksa tipe, dan `npm run test:security` menguji aturan backend dengan SQLite sementara dan object storage tiruan. `npm run build` menghasilkan Worker serta aset. Jangan menjalankan migrasi produksi manual di luar proses deploy Sites; setiap migrasi yang sudah diterapkan harus dianggap immutable.
 
-Geist disajikan dari aset lokal tanpa request font pihak ketiga. Font Geist oleh Vercel berlisensi SIL Open Font License 1.1. Logo HRP berasal dari ZIP yang disediakan pengguna. Tampilan tidak mengambil script, konten survei, maupun integrasi eksternal.
+Geist dan Poppins disajikan dari aset lokal tanpa request font pihak ketiga. Font Geist oleh Vercel dan Poppins oleh Google berlisensi SIL Open Font License 1.1. Logo HRP berasal dari ZIP yang disediakan pengguna. Tampilan tidak mengambil script, konten survei, maupun integrasi eksternal.
+
+## Rencana berikutnya
+
+Bagian **Sebaran Mitra / Logo Kerja Sama** dan **Capaian & Dampak** sengaja belum ditampilkan, tidak ditautkan di navigasi, tidak dikelola di workspace, dan tidak memakai tabel atau angka contoh. Tempat penyisipannya disiapkan sebagai slot kosong di `content/profile.ts` (`deferred.partnerMap` dan `deferred.impact`). Bagian tersebut baru akan ditambahkan setelah daftar mitra, logo resmi, izin penggunaan, dan angka dampak terverifikasi tersedia dari sumber resmi HRP.
+
+Aset yang masih menunggu: logo resmi Hasnur Centre (saat ini placeholder teks **HC** di header profil), foto tim yang sudah disetujui, serta alamat email/WhatsApp/kantor resmi. Teks profil terpusat di `content/profile.ts` agar dapat ditinjau dan diperbarui tanpa mengubah komponen tampilan.
