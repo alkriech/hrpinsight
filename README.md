@@ -44,7 +44,7 @@ Urutan peran yang ditampilkan adalah **admin > Staf HRP > Pimpinan > Pengaju**. 
 | Menyetujui/menolak QC laporan | Ya | Tidak | Ya |
 | Mengelola anggota, privasi, dan audit | Ya | Tidak | Tidak |
 
-**Pengaju** adalah peran publik tanpa akun. Halaman depan membuka formulir pengajuan bawaan di `/ajukan`; data pengaju masuk ke kotak masuk **Ajuan publik** untuk admin/Staf HRP dan tidak memberi akses ke workspace. Jika administrator mengisi tautan eksternal di Privasi & Akses, tautan itu yang dipakai sebagai pengganti formulir bawaan.
+**Pengaju** adalah peran publik tanpa akun. Halaman depan membuka formulir pengajuan layanan di `/ajukan`; pengaju mengisi email atau WhatsApp, jenis layanan, lampiran, dan tanda tangan, lalu mendapat kode pelacakan serta tautan status publik `/pengajuan/status/<token>` yang bisa dibuka tanpa login. Pengajuan masuk ke workspace **Pengajuan layanan** (`/pengajuan`) untuk ditinjau Pimpinan/Admin, diterima, ditugaskan ke Staf HRP, lalu dipantau item layanannya hingga selesai. Kotak masuk **Masukan publik** (`/ajuan`) tetap dipakai untuk saran/masukan dan data pengajuan bentuk lama. Jika administrator mengisi tautan eksternal di Privasi & Akses, tautan itu yang dipakai sebagai pengganti formulir bawaan.
 
 ### Status formulir dan alur review
 
@@ -122,3 +122,5 @@ Geist dan Poppins disajikan dari aset lokal tanpa request font pihak ketiga. Fon
 Bagian **Sebaran Mitra / Logo Kerja Sama** dan **Capaian & Dampak** sengaja belum ditampilkan, tidak ditautkan di navigasi, tidak dikelola di workspace, dan tidak memakai tabel atau angka contoh. Tempat penyisipannya disiapkan sebagai slot kosong di `content/profile.ts` (`deferred.partnerMap` dan `deferred.impact`). Bagian tersebut baru akan ditambahkan setelah daftar mitra, logo resmi, izin penggunaan, dan angka dampak terverifikasi tersedia dari sumber resmi HRP.
 
 Aset yang masih menunggu: logo resmi Hasnur Centre (saat ini placeholder teks **HC** di header profil), foto tim yang sudah disetujui, serta alamat email/WhatsApp/kantor resmi. Teks profil terpusat di `content/profile.ts` agar dapat ditinjau dan diperbarui tanpa mengubah komponen tampilan.
+
+Pengiriman notifikasi email/WhatsApp untuk pengajuan masih berupa catatan internal di tabel `request_notifications`; kredensial penyedia dan petugas tindak lanjut perlu disiapkan tim HRP sebelum pengumuman publik. Rincian ada di `DEPLOY.md`.

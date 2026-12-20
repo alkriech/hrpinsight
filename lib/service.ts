@@ -1,8 +1,10 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- D1 rows and Cloudflare bindings are intentionally untyped in this data layer. */
 import { z } from 'zod';
 import { PROGRAMS, STATUSES, FORM_TYPES, TRAINING_EXPORT_COLUMNS, trainingExportRecord, cleanQuestions, publicQuestions, validateAnswers, computeScore, normalize, csv, csvCell, mean, ROLES, type Question, type Training } from './domain';
 import { encrypt, decrypt, sha256, keyedHash, randomToken, readJson, requireMutationOrigin, secureResponse, HttpError, fail } from './security';
 import { hashPassword, verifyPassword } from './password';
 import { blogPostInput, blogStatusInput, formatBlogPost, RESERVED_BLOG_SLUGS, slugify, uniqueBlogSlug, type BlogFormatResult } from './blog';
+import { publicRequestSchema, requestAssignSchema, requestRejectSchema, requestStatusUpdateSchema, canTransitionRequest, REQUEST_STATUS_LABELS, REQUEST_SERVICE_TYPES, type RequestStatus } from './request-fields';
 export type AppEnv = {
     DB: any;
     BUCKET: any;
@@ -70,7 +72,7 @@ export function createService(env: AppEnv) {
     const db = env.DB;
     const stmt = (sql: string, ...args: unknown[]) => db.prepare(sql).bind(...args);
     const one = async (sql: string, ...args: unknown[]) => stmt(sql, ...args).first();
-    const nextTrackingCode = async (table: 'activity_requests' | 'public_feedback', prefix: 'HRP' | 'MAS') => {
+    const nextTrackingCode = async (table: 'activity_requests' | 'public_feedback' | 'requests', prefix: 'HRP' | 'MAS') => {
         const year = new Date().getFullYear();
         const row = await one(`SELECT COUNT(*) + 1 AS next_number FROM ${table} WHERE created_at >= ?`, `${year}-01-01T00:00:00.000Z`);
         const number = Math.max(1, Number(row?.next_number ?? 1));
@@ -498,6 +500,43 @@ export function createService(env: AppEnv) {
         await log(u, 'report.summary', trainingId, usedFallback ? 'fallback' : 'primary');
         return out;
     }
+
+    const sanitizeFilename = (name: string) => String(name ?? '').normalize('NFKC').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120) || 'lampiran';
+    const safeJson = (value: unknown, fallback: unknown) => { try { return JSON.parse(String(value ?? '')); } catch { return fallback; } };
+    const canManageRequests = (u: any) => u.role === 'admin' || u.role === 'pimpinan';
+    const formatRequestStatusLabel = (status: string) => REQUEST_STATUS_LABELS[status as RequestStatus] ?? status;
+    const logRequestNotification = async (requestId: string | null, channel: string, recipient: string, subject: string, body: string, status = 'logged', detail = '') => {
+        await run('INSERT INTO request_notifications (id,request_id,channel,recipient,subject,body,status,detail,created_at) VALUES (?,?,?,?,?,?,?,?,?)', id(), requestId, channel, recipient, subject, body, status, detail, now());
+    };
+    const requestRow = async (rid: string) => {
+        const row = await one(`SELECT r.*, s.name AS assigned_staff_name, s.username AS assigned_staff_username, rb.name AS reviewed_by_name, ab.name AS assigned_by_name
+      FROM requests r
+      LEFT JOIN members s ON s.id=r.assigned_staff_id
+      LEFT JOIN members rb ON rb.id=r.reviewed_by
+      LEFT JOIN members ab ON ab.id=r.assigned_by
+      WHERE r.id=?`, rid);
+        if (!row) return null;
+        const [files, events, items] = await Promise.all([
+            all('SELECT id,kind,filename,mime,size,created_at FROM request_files WHERE request_id=? ORDER BY created_at ASC', rid),
+            all('SELECT id,actor_name,from_status,to_status,note,created_at FROM request_events WHERE request_id=? ORDER BY created_at ASC', rid),
+            all(`SELECT si.*, f.title AS form_title, f.share_hash FROM service_items si LEFT JOIN forms f ON f.id=si.form_id WHERE si.request_id=? ORDER BY si.created_at ASC`, rid),
+        ]);
+        return { ...row, service_types: safeJson(row.service_types_json, []), files, events, items };
+    };
+    const transitionRequest = async (u: any, rid: string, to: RequestStatus, note = '') => {
+        const row = await one('SELECT * FROM requests WHERE id=?', rid);
+        if (!row) fail(404, 'Pengajuan tidak ditemukan.');
+        const from = row.status as RequestStatus;
+        if (from === to) return row;
+        if (!canTransitionRequest(from, to)) fail(409, `Transisi status tidak diizinkan: ${from} -> ${to}.`);
+        const time = now();
+        const statements = [stmt('UPDATE requests SET status=?,updated_at=?,reviewed_by=COALESCE(reviewed_by,?),reviewed_at=CASE WHEN reviewed_at IS NULL AND ? IN (\'DITINJAU\',\'DITERIMA\',\'DITOLAK\') THEN ? ELSE reviewed_at END,completed_at=CASE WHEN ?=\'SELESAI\' THEN ? ELSE completed_at END WHERE id=?', to, time, u.id, to, time, to, time, rid), stmt('INSERT INTO request_events (id,request_id,actor_id,actor_name,from_status,to_status,note,created_at) VALUES (?,?,?,?,?,?,?,?)', id(), rid, u.id, u.name, from, to, note, time), auditStmt(u, 'request.status', rid, `${from}->${to}`)];
+        if (to === 'DITOLAK') statements.push(stmt('UPDATE requests SET rejection_reason=?,updated_at=? WHERE id=?', note, time, rid));
+        await db.batch(statements);
+        await logRequestNotification(rid, 'status', row.email || row.whatsapp || row.full_name, 'Status pengajuan diperbarui', `Status pengajuan ${row.tracking_code} sekarang ${formatRequestStatusLabel(to)}.${note ? ' Catatan: ' + note : ''}`, 'logged', 'Status berubah di workspace.');
+        return await one('SELECT * FROM requests WHERE id=?', rid);
+    };
+
     type TrainingWhere = { sql: string; params: unknown[] };
     function accessClause(u: any): TrainingWhere {
         if (u.role === 'admin' || u.role === 'pimpinan')
@@ -779,8 +818,102 @@ export function createService(env: AppEnv) {
             const ws = await one('SELECT name,landing_request_url,landing_feedback_url,privacy_notice,privacy_contact FROM workspace WHERE id=?', 'hrportal');
             return json({ name: ws?.name ?? 'HRP Insight', request_url: safeUrl(ws?.landing_request_url), feedback_url: safeUrl(ws?.landing_feedback_url), privacy_notice: ws?.privacy_notice ?? '', privacy_contact: ws?.privacy_contact ?? '' });
         }
+        if (parts[0] === 'public' && parts[1] === 'request-status' && parts[2] && method === 'GET') {
+            await rate('request-status:' + (request.headers.get('cf-connecting-ip') ?? 'unknown'), 120, 60);
+            const row = await one(`SELECT r.id,r.tracking_code,r.status,r.full_name,r.institution_name,r.requested_activity,r.preferred_date,r.created_at,r.updated_at,r.completed_at,r.rejection_reason
+        FROM requests r WHERE r.status_token=?`, parts[2]);
+            if (!row) fail(404, 'Pengajuan tidak ditemukan.');
+            const events = await all('SELECT from_status,to_status,note,created_at FROM request_events WHERE request_id=? ORDER BY created_at ASC', row.id);
+            return json({ request: { ...row, status_label: formatRequestStatusLabel(row.status) }, events });
+        }
         if (parts[0] === 'public' && parts[1] === 'request' && method === 'POST') {
             await rate('public-request:' + (request.headers.get('cf-connecting-ip') ?? 'unknown'), 10, 3600);
+            const contentType = request.headers.get('content-type') ?? '';
+            if (contentType.includes('multipart/form-data')) {
+                const formData = await request.formData().catch(() => null);
+                if (!formData) fail(400, 'Format pengajuan tidak valid.');
+                if (String(formData.get('hp') ?? '')) fail(400, 'Pengiriman gagal. Muat ulang halaman.');
+                const raw = {
+                    hp: String(formData.get('hp') ?? ''),
+                    full_name: String(formData.get('full_name') ?? ''),
+                    institution_origin: String(formData.get('institution_origin') ?? ''),
+                    whatsapp: String(formData.get('whatsapp') ?? ''),
+                    email: String(formData.get('email') ?? ''),
+                    position: String(formData.get('position') ?? ''),
+                    institution_name: String(formData.get('institution_name') ?? ''),
+                    general_purpose: String(formData.get('general_purpose') ?? ''),
+                    specific_purpose: String(formData.get('specific_purpose') ?? ''),
+                    expectations: String(formData.get('expectations') ?? ''),
+                    requested_activity: String(formData.get('requested_activity') ?? ''),
+                    preferred_date: String(formData.get('preferred_date') ?? ''),
+                    audience: String(formData.get('audience') ?? ''),
+                    participant_count: Number(formData.get('participant_count') ?? 0),
+                    service_types: formData.getAll('service_types').map(value => String(value)),
+                    hrp_contact: String(formData.get('hrp_contact') ?? ''),
+                    signature_name: String(formData.get('signature_name') ?? ''),
+                };
+                const p = publicRequestSchema.parse(raw);
+                const attachment = formData.get('attachment');
+                const signature = formData.get('signature');
+                const saveFile = async (file: FormDataEntryValue | null, kind: 'attachment' | 'signature') => {
+                    if (!(file instanceof File) || !file.name || file.size === 0) {
+                        if (kind === 'signature') fail(400, 'Tanda tangan wajib diunggah.');
+                        return null;
+                    }
+                    const max = kind === 'signature' ? 2 * 1024 * 1024 : 10 * 1024 * 1024;
+                    if (file.size > max) fail(413, kind === 'signature' ? 'Ukuran tanda tangan maksimal 2 MB.' : 'Ukuran lampiran maksimal 10 MB.');
+                    const bytes = new Uint8Array(await file.arrayBuffer());
+                    const mime = detectMedia(bytes) ?? file.type ?? 'application/octet-stream';
+                    const allowed = kind === 'signature' ? ['image/png', 'image/jpeg', 'image/webp'] : ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'];
+                    if (!allowed.includes(mime)) fail(415, kind === 'signature' ? 'Tanda tangan harus PNG, JPG, atau WebP.' : 'Lampiran harus PDF, PNG, JPG, atau WebP.');
+                    const fid = id();
+                    const key = `requests/${kind}/${fid}-${sanitizeFilename(file.name)}`;
+                    await env.BUCKET.put(key, bytes, { httpMetadata: { contentType: mime } });
+                    return { id: fid, key, filename: sanitizeFilename(file.name), mime, size: file.size, kind };
+                };
+                const signatureFile = await saveFile(signature, 'signature');
+                const attachmentFile = attachment instanceof File && attachment.size > 0 ? await saveFile(attachment, 'attachment') : null;
+                const rid = id(), time = now(), statusToken = randomToken();
+                try {
+                    let trackingCode = '';
+                    for (let attempt = 0; attempt < 3; attempt++) {
+                        trackingCode = await nextTrackingCode('requests', 'HRP');
+                        try {
+                            const statements = [
+                                stmt('INSERT INTO requests (id,tracking_code,status_token,status,full_name,institution_origin,whatsapp,email,position,institution_name,general_purpose,specific_purpose,expectations,requested_activity,preferred_date,audience,participant_count,service_types_json,hrp_contact,signature_name,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', rid, trackingCode, statusToken, 'DIAJUKAN', p.full_name, p.institution_origin, p.whatsapp, p.email, p.position, p.institution_name, p.general_purpose, p.specific_purpose, p.expectations, p.requested_activity, p.preferred_date, p.audience, p.participant_count, JSON.stringify(p.service_types), p.hrp_contact, p.signature_name, time, time),
+                                stmt('INSERT INTO request_events (id,request_id,actor_id,actor_name,from_status,to_status,note,created_at) VALUES (?,?,?,?,?,?,?,?)', id(), rid, null, p.full_name, '', 'DIAJUKAN', 'Pengajuan diterima.', time),
+                            ];
+                            if (signatureFile) statements.push(stmt('INSERT INTO request_files (id,request_id,kind,key,filename,mime,size,created_at) VALUES (?,?,?,?,?,?,?,?)', signatureFile.id, rid, signatureFile.kind, signatureFile.key, signatureFile.filename, signatureFile.mime, signatureFile.size, time));
+                            if (attachmentFile) statements.push(stmt('INSERT INTO request_files (id,request_id,kind,key,filename,mime,size,created_at) VALUES (?,?,?,?,?,?,?,?)', attachmentFile.id, rid, attachmentFile.kind, attachmentFile.key, attachmentFile.filename, attachmentFile.mime, attachmentFile.size, time));
+                            for (const serviceType of p.service_types) {
+                                if (serviceType === 'pre_post_test') {
+                                    const pair = id();
+                                    statements.push(stmt('INSERT INTO service_items (id,request_id,kind,name,status,pair_key,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)', id(), rid, 'pre_test', 'Pre-test', 'PENDING', pair, time, time));
+                                    statements.push(stmt('INSERT INTO service_items (id,request_id,kind,name,status,pair_key,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)', id(), rid, 'post_test', 'Post-test', 'PENDING', pair, time, time));
+                                } else {
+                                    const label = REQUEST_SERVICE_TYPES.find(item => item.value === serviceType)?.label ?? serviceType;
+                                    statements.push(stmt('INSERT INTO service_items (id,request_id,kind,name,status,pair_key,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)', id(), rid, serviceType, label, 'PENDING', '', time, time));
+                                }
+                            }
+                            statements.push(auditStmt(null, 'request.submit', rid, `${p.requested_activity.slice(0, 120)} [${trackingCode}]`));
+                            await db.batch(statements);
+                            break;
+                        } catch (error) {
+                            if (/unique|constraint/i.test(String(error)) && attempt < 2) continue;
+                            throw error;
+                        }
+                    }
+                    const statusUrl = `/pengajuan/status/${statusToken}`;
+                    await logRequestNotification(rid, 'status_page', p.email || p.whatsapp || p.full_name, 'Pengajuan diterima', `Kode ${trackingCode}. Lacak di ${statusUrl}`, 'logged', 'Halaman status publik dibuat.');
+                    structured('info', 'public_request.accepted', { request_id: rid, tracking_code: trackingCode });
+                    return json({ ok: true, tracking_code: trackingCode, status_token: statusToken, status_url: statusUrl }, 201);
+                } catch (error) {
+                    if (error instanceof HttpError || error instanceof z.ZodError) throw error;
+                    structured('error', 'public_request.failed', { error: error instanceof Error ? error.name : 'Unknown', detail: error instanceof Error ? error.message : String(error) });
+                    fail(503, 'Pengajuan gagal dikirim, coba lagi.');
+                }
+            }
+            // Backward-compatible legacy JSON request (Phase 0 form)
             const b = await body();
             if (b?.hp)
                 fail(400, 'Pengiriman gagal. Muat ulang halaman.');
@@ -1575,6 +1708,129 @@ export function createService(env: AppEnv) {
                 await db.batch([stmt('UPDATE members SET role=?,active=? WHERE id=?', role, active ? 1 : 0, mid), stmt('DELETE FROM sessions WHERE member_id=?', mid), auditStmt(u, 'member.update', mid)]);
                 return json({ ok: true });
             }
+        }
+        if (parts[0] === 'requests' && method === 'GET' && parts.length === 1) {
+            const u = await requireUser(request) as any; requireDataAccess(u);
+            const rows = await all(`SELECT r.*, s.name AS assigned_staff_name, rb.name AS reviewed_by_name
+        FROM requests r
+        LEFT JOIN members s ON s.id=r.assigned_staff_id
+        LEFT JOIN members rb ON rb.id=r.reviewed_by
+        ORDER BY r.created_at DESC LIMIT 500`) as any[];
+            const items = await all('SELECT request_id,kind,name,status,pair_key,link_url,link_sent_at,completed_at FROM service_items ORDER BY created_at ASC') as any[];
+            const byReq = new Map<string, any[]>();
+            for (const item of items) { const list = byReq.get(item.request_id) ?? []; list.push(item); byReq.set(item.request_id, list); }
+            const filtered = rows.filter((row: any) => canManageRequests(u) || row.assigned_staff_id === u.id);
+            return json({ requests: filtered.map((row: any) => ({ ...row, service_types: safeJson(row.service_types_json, []), items: byReq.get(row.id) ?? [], status_label: formatRequestStatusLabel(row.status) })), mine: u.id, can_manage: canManageRequests(u) });
+        }
+        if (parts[0] === 'requests' && parts[1] === 'staff' && method === 'GET') {
+            const u = await requireUser(request) as any; requireDataAccess(u);
+            if (!canManageRequests(u)) fail(403, 'Hanya HODE/Admin.');
+            const staff = await all("SELECT id,name,username,role,active FROM members WHERE role='staf_hrp' AND active=1 ORDER BY name ASC");
+            return json({ staff });
+        }
+        if (parts[0] === 'requests' && parts[1] === 'report' && method === 'GET') {
+            const u = await requireUser(request) as any; requireDataAccess(u);
+            if (!canManageRequests(u)) fail(403, 'Hanya HODE/Admin.');
+            const rows = await all(`SELECT r.*, s.name AS assigned_staff_name FROM requests r LEFT JOIN members s ON s.id=r.assigned_staff_id ORDER BY r.created_at DESC LIMIT 1000`) as any[];
+            return json({ requests: rows.map((r: any) => ({ ...r, service_types: safeJson(r.service_types_json, []), status_label: formatRequestStatusLabel(r.status) })) });
+        }
+        if (parts[0] === 'requests' && parts[1] === 'export' && method === 'GET') {
+            const u = await requireUser(request) as any; requireDataAccess(u);
+            if (!canManageRequests(u)) fail(403, 'Hanya HODE/Admin.');
+            const rows = await all(`SELECT r.*, s.name AS assigned_staff_name FROM requests r LEFT JOIN members s ON s.id=r.assigned_staff_id ORDER BY r.created_at DESC LIMIT 5000`) as any[];
+            const header = ['Kode','Status','Nama','Instansi','Email','WhatsApp','Kegiatan','Tanggal Diminta','Jenis Layanan','Staf','Dibuat','Selesai'];
+            const bodyRows = rows.map((r: any) => [r.tracking_code,r.status,r.full_name,r.institution_name,r.email,r.whatsapp,r.requested_activity,r.preferred_date,((safeJson(r.service_types_json, []) as string[])).join('; '),r.assigned_staff_name ?? '',r.created_at,r.completed_at ?? '']);
+            const format = (url.searchParams.get('format') ?? 'csv').toLowerCase();
+            if (format === 'xlsx') {
+                const XLSX = await import('xlsx');
+                const ws = XLSX.utils.aoa_to_sheet([header, ...bodyRows]);
+                const wb = XLSX.utils.book_new();
+                XLSX.utils.book_append_sheet(wb, ws, 'Pengajuan');
+                const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+                return secureResponse(new Response(out, { headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': 'attachment; filename="pengajuan-hrp.xlsx"' } }), request.url);
+            }
+            const esc = (v: unknown) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+            const csvText = [header, ...bodyRows].map(row => row.map(esc).join(',')).join('\r\n');
+            return secureResponse(new Response(csvText, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="pengajuan-hrp.csv"' } }), request.url);
+        }
+        if (parts[0] === 'requests' && parts[1] && parts[2] === 'file' && parts[3] && method === 'GET') {
+            const u = await requireUser(request) as any; requireDataAccess(u);
+            const row = await one('SELECT rf.*, r.assigned_staff_id FROM request_files rf JOIN requests r ON r.id=rf.request_id WHERE rf.id=? AND rf.request_id=?', parts[3], parts[1]) as any;
+            if (!row) fail(404, 'Berkas tidak ditemukan.');
+            if (!canManageRequests(u) && row.assigned_staff_id !== u.id) fail(403, 'Tidak punya akses ke berkas ini.');
+            const object = await env.BUCKET.get(row.key);
+            if (!object) fail(404, 'Berkas tidak ditemukan.');
+            return secureResponse(new Response(object.body, { headers: { 'Content-Type': (row as any).mime || 'application/octet-stream', 'Content-Disposition': `inline; filename="${String((row as any).filename).replace(/"/g, '')}"` } }), request.url);
+        }
+        if (parts[0] === 'requests' && parts[1] && parts.length === 2 && method === 'GET') {
+            const u = await requireUser(request) as any; requireDataAccess(u);
+            const row = await requestRow(parts[1]);
+            if (!row) fail(404, 'Pengajuan tidak ditemukan.');
+            const reqRow = row as any;
+            if (!canManageRequests(u) && reqRow.assigned_staff_id !== u.id) fail(403, 'Tidak punya akses ke pengajuan ini.');
+            return json({ request: { ...reqRow, status_label: formatRequestStatusLabel(reqRow.status) }, can_manage: canManageRequests(u), mine: u.id });
+        }
+        if (parts[0] === 'requests' && parts[1] && parts[2] === 'review' && method === 'POST') {
+            const u = await requireUser(request) as any; requireDataAccess(u); if (!canManageRequests(u)) fail(403, 'Hanya HODE/Admin yang dapat meninjau pengajuan.');
+            const b = requestStatusUpdateSchema.parse(await body()); await transitionRequest(u, parts[1], 'DITINJAU', b.note); return json({ ok: true, request: await requestRow(parts[1]) });
+        }
+        if (parts[0] === 'requests' && parts[1] && parts[2] === 'accept' && method === 'POST') {
+            const u = await requireUser(request) as any; requireDataAccess(u); if (!canManageRequests(u)) fail(403, 'Hanya HODE/Admin yang dapat menerima pengajuan.');
+            const b = requestStatusUpdateSchema.parse(await body()); await transitionRequest(u, parts[1], 'DITERIMA', b.note); return json({ ok: true, request: await requestRow(parts[1]) });
+        }
+        if (parts[0] === 'requests' && parts[1] && parts[2] === 'reject' && method === 'POST') {
+            const u = await requireUser(request) as any; requireDataAccess(u); if (!canManageRequests(u)) fail(403, 'Hanya HODE/Admin yang dapat menolak pengajuan.');
+            const b = requestRejectSchema.parse(await body()); await transitionRequest(u, parts[1], 'DITOLAK', b.reason); return json({ ok: true, request: await requestRow(parts[1]) });
+        }
+        if (parts[0] === 'requests' && parts[1] && parts[2] === 'assign' && method === 'POST') {
+            const u = await requireUser(request) as any; requireDataAccess(u); if (!canManageRequests(u)) fail(403, 'Hanya HODE/Admin yang dapat menugaskan staf.');
+            const b = requestAssignSchema.parse(await body());
+            const row = await one('SELECT * FROM requests WHERE id=?', parts[1]) as any; if (!row) fail(404, 'Pengajuan tidak ditemukan.');
+            if (!['DITERIMA','DITUGASKAN'].includes(row.status)) fail(409, 'Pengajuan harus diterima sebelum ditugaskan.');
+            const staff = await one("SELECT id,name FROM members WHERE id=? AND role='staf_hrp' AND active=1", b.staff_id) as any; if (!staff) fail(400, 'Staf tidak valid.');
+            const time = now();
+            await db.batch([
+                stmt('UPDATE requests SET assigned_staff_id=?,assigned_by=?,assigned_at=?,status=?,updated_at=? WHERE id=?', staff.id, u.id, time, 'DITUGASKAN', time, parts[1]),
+                stmt('INSERT INTO request_events (id,request_id,actor_id,actor_name,from_status,to_status,note,created_at) VALUES (?,?,?,?,?,?,?,?)', id(), parts[1], u.id, u.name, row.status, 'DITUGASKAN', b.note || `Ditugaskan ke ${staff.name}`, time),
+                auditStmt(u, 'request.assign', parts[1], staff.id),
+            ]);
+            await logRequestNotification(parts[1], 'assignment', row.email || row.whatsapp || row.full_name, 'Pengajuan ditugaskan', `Pengajuan ${row.tracking_code} ditugaskan ke ${staff.name}.`, 'logged', b.note || '');
+            return json({ ok: true, request: await requestRow(parts[1]) });
+        }
+        if (parts[0] === 'requests' && parts[1] && parts[2] === 'items' && parts[3] && method === 'POST') {
+            const u = await requireUser(request) as any; requireDataAccess(u);
+            const row = await one('SELECT * FROM requests WHERE id=?', parts[1]) as any; if (!row) fail(404, 'Pengajuan tidak ditemukan.');
+            if (!canManageRequests(u) && row.assigned_staff_id !== u.id) fail(403, 'Tidak punya akses ke pengajuan ini.');
+            const item = await one('SELECT * FROM service_items WHERE id=? AND request_id=?', parts[3], parts[1]) as any; if (!item) fail(404, 'Item layanan tidak ditemukan.');
+            const payload = await body();
+            const action = String(payload?.action ?? '');
+            const time = now();
+            if (action === 'send_link') {
+                const linkUrl = String(payload?.link_url ?? '').trim();
+                if (linkUrl && !/^https?:\/\//i.test(linkUrl)) fail(400, 'Tautan harus http/https.');
+                await db.batch([
+                    stmt('UPDATE service_items SET status=?,link_url=?,link_sent_at=?,updated_at=? WHERE id=?', 'SENT', linkUrl, time, time, item.id),
+                    stmt("UPDATE requests SET status='DIPROSES',updated_at=? WHERE id=? AND status IN ('DITUGASKAN','DIPROSES')", time, parts[1]),
+                    auditStmt(u, 'request.item.sent', item.id, item.name),
+                ]);
+                await logRequestNotification(parts[1], 'link', row.email || row.whatsapp || row.full_name, 'Tautan layanan dikirim', `Tautan ${item.name} untuk ${row.tracking_code}: ${linkUrl || '(tanpa tautan tercatat)'}`, 'logged', linkUrl);
+                return json({ ok: true, request: await requestRow(parts[1]) });
+            }
+            if (action === 'complete') {
+                if (item.kind === 'post_test' && item.pair_key) {
+                    const pre = await one("SELECT status FROM service_items WHERE request_id=? AND pair_key=? AND kind='pre_test'", parts[1], item.pair_key) as any;
+                    if (pre && pre.status !== 'DONE') fail(409, 'Pre-test harus selesai sebelum post-test ditandai selesai.');
+                }
+                await db.batch([
+                    stmt('UPDATE service_items SET status=?,completed_at=?,updated_at=? WHERE id=?', 'DONE', time, time, item.id),
+                    stmt("UPDATE requests SET status='DIPROSES',updated_at=? WHERE id=? AND status IN ('DITUGASKAN','DIPROSES')", time, parts[1]),
+                    auditStmt(u, 'request.item.done', item.id, item.name),
+                ]);
+                const remaining = await one("SELECT COUNT(*) AS n FROM service_items WHERE request_id=? AND status!='DONE'", parts[1]) as any;
+                if (Number(remaining?.n ?? 0) === 0) await transitionRequest(u, parts[1], 'SELESAI', 'Semua item layanan selesai.');
+                return json({ ok: true, request: await requestRow(parts[1]) });
+            }
+            fail(400, 'Aksi item tidak valid.');
         }
         if (parts[0] === 'inbox' && method === 'GET') {
             requireEditor(u);

@@ -1,4 +1,5 @@
 'use client';
+/* eslint-disable @typescript-eslint/no-explicit-any, react-hooks/set-state-in-effect -- pre-existing untyped API rows and load-on-mount pattern shared across the workspace. */
 import { useState, useEffect, useCallback } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -16,9 +17,10 @@ import { HelpPage } from './help';
 import { InboxPage } from './inbox';
 import { ReviewPage } from './reviews';
 import { BlogAdmin } from './blog-admin';
+import { RequestsPage } from './requests-admin';
 import type { Member, Training } from '@/lib/domain';
 import { toast } from 'sonner';
-const nav = [['/ringkasan', 'Ringkasan', LayoutDashboard], ['/kegiatan', 'Rekap pelatihan', CalendarDays], ['/formulir', 'Formulir', ClipboardList], ['/ajuan', 'Ajuan publik', Inbox], ['/laporan', 'Laporan dan analisis', BarChart3], ['/kelola-blog', 'Kelola blog', Newspaper]] as const;
+const nav = [['/ringkasan', 'Ringkasan', LayoutDashboard], ['/kegiatan', 'Rekap pelatihan', CalendarDays], ['/formulir', 'Formulir', ClipboardList], ['/pengajuan', 'Pengajuan layanan', Inbox], ['/ajuan', 'Masukan publik', MessageSquare], ['/laporan', 'Laporan dan analisis', BarChart3], ['/kelola-blog', 'Kelola blog', Newspaper]] as const;
 let cachedSession: any = null;
 export function Workspace() {
     const path = usePathname();
@@ -47,9 +49,10 @@ export function Workspace() {
     const isAdmin = user.role === 'admin';
     const canEdit = user.role !== 'pimpinan';
     const isReviewer = user.role === 'admin' || user.role === 'pimpinan';
-    const visibleNav = [...nav.filter(([href]) => href !== '/ajuan' || canEdit), ...(isReviewer ? [['/review', 'Review & QC', ClipboardCheck] as const] : [])];
+    const canAccessData = user.role === 'admin' || user.role === 'staf_hrp' || user.role === 'pimpinan';
+    const visibleNav = [...nav.filter(([href]) => href === '/ajuan' ? canEdit : href === '/pengajuan' ? canAccessData : true), ...(isReviewer ? [['/review', 'Review & QC', ClipboardCheck] as const] : [])];
     const active = visibleNav.find(n => path.startsWith(n[0]));
-    const breadcrumb: Record<string, string> = { '/tim': 'Anggota tim', '/privasi': 'Privasi dan akses', '/audit': 'Jejak aktivitas', '/akun': 'Pengaturan akun', '/bantuan': 'Bantuan & masukan', '/review': 'Review & QC', '/ajuan': 'Ajuan publik', '/kelola-blog': 'Kelola blog' };
+    const breadcrumb: Record<string, string> = { '/tim': 'Anggota tim', '/privasi': 'Privasi dan akses', '/audit': 'Jejak aktivitas', '/akun': 'Pengaturan akun', '/bantuan': 'Bantuan & masukan', '/review': 'Review & QC', '/ajuan': 'Masukan publik', '/pengajuan': 'Pengajuan layanan', '/kelola-blog': 'Kelola blog' };
     const route = path.split('/').filter(Boolean);
     let page;
     if (user.must_change_password)
@@ -64,6 +67,8 @@ export function Workspace() {
         page = <ReportsPage user={user}/>;
     else if (route[0] === 'review')
         page = isReviewer ? <ReviewPage user={user}/> : <Blank title="Halaman tidak tersedia" text=""><Link className="text-link" href="/ringkasan">Ke ringkasan</Link></Blank>;
+    else if (route[0] === 'pengajuan')
+        page = canEdit ? <RequestsPage/> : <Blank title="Halaman tidak tersedia" text=""><Link className="text-link" href="/ringkasan">Ke ringkasan</Link></Blank>;
     else if (route[0] === 'ajuan')
         page = canEdit ? <InboxPage/> : <Blank title="Halaman tidak tersedia" text=""><Link className="text-link" href="/ringkasan">Ke ringkasan</Link></Blank>;
     else if (route[0] === 'kelola-blog')
