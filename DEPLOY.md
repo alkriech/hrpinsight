@@ -25,8 +25,8 @@
    (wrangler follows `.wrangler/deploy/config.json` to `dist/server/wrangler.json`).
 5. Create the schema, in order, against the remote DB:
    `npx wrangler d1 execute hrportal-d1 --remote --file=drizzle/0000_motionless_winter_soldier.sql`
-   then `0001_busy_dark_phoenix.sql`, `0002_help_media_json.sql`, `0003_trainings_banner.sql`, `0004_cleanup_help_media.sql`, `0005_lively_paibok.sql`, `0006_cultured_wong.sql`.
-   Jangan lewati `0006`: migrasi itu menambah `trainings.archived` dan index yang dipakai daftar/arsip kegiatan. Tanpa itu, daftar dan arsip akan error.
+   then `0001_busy_dark_phoenix.sql`, `0002_help_media_json.sql`, `0003_trainings_banner.sql`, `0004_cleanup_help_media.sql`, `0005_lively_paibok.sql`, `0006_cultured_wong.sql`, `0007_roles_review_qc.sql`, `0008_public_request_feedback.sql`, `0009_phase0_tracking_codes.sql`, `0010_phase2_blog.sql`.
+   Jangan lewati `0006`: migrasi itu menambah `trainings.archived` dan index yang dipakai daftar/arsip kegiatan. Tanpa itu, daftar dan arsip akan error. `0009` menambah kolom kode pelacakan pengajuan; `0010` menambah tabel blog, kategori, tag, dan media. Untuk pemasangan baru, jalankan semua file `.sql` di `drizzle/` secara berurutan sesuai `drizzle/meta/_journal.json`.
 6. Secrets (`npx wrangler secret put NAME`): `DATA_KEY`, `APP_ORIGIN`, `SETUP_MODE` = `code`, `SETUP_CODE` (16+ chars, random).
 7. Visit the site, create the first admin with the setup code, **then** `npx wrangler secret put SETUP_MODE` = `disabled` and `npx wrangler secret delete SETUP_CODE`.
 8. Put the site on your own domain via Workers custom domains/routes, and update `APP_ORIGIN` to match. Untuk domain perusahaan, gunakan subdomain khusus (mis. `insight.perusahaan.com`) dan set `APP_ORIGIN=https://insight.perusahaan.com` tanpa trailing slash.

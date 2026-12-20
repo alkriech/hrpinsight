@@ -1,0 +1,33 @@
+.blog-admin-list { display: grid; gap: 10px; }
+.blog-admin-row {
+  display: grid; grid-template-columns: minmax(0, 1fr) 130px 120px 150px auto;
+  gap: 14px; align-items: center; padding: 14px 16px;
+  border: 1px solid var(--border, #e9e9ef); border-radius: 12px; background: #fff;
+}
+.blog-admin-row strong { display: block; color: #173a2c; font-size: .9375rem; }
+.blog-admin-row small { color: #6b7890; font-size: .75rem; }
+.blog-admin-row-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.blog-admin-form { display: grid; gap: 18px; margin-top: 18px; }
+.blog-admin-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.blog-admin-grid .field label { display: block; margin-bottom: 6px; font-weight: 600; font-size: .8125rem; }
+.blog-admin-grid input, .blog-admin-grid textarea, .blog-admin-grid select {
+  width: 100%; padding: 10px 12px; border: 1px solid #d9e0ea; border-radius: 9px; font: inherit; font-size: .875rem;
+}
+.blog-admin-grid textarea { min-height: 96px; resize: vertical; }
+.blog-admin-markdown { min-height: 280px !important; font-family: ui-monospace, SFMono-Regular, Menlo, monospace !important; }
+.blog-admin-preview {
+  min-height: 280px; padding: 16px 20px; border: 1px solid #d9e0ea; border-radius: 9px; background: #fbfcfe;
+}
+.blog-admin-preview h1, .blog-admin-preview h2, .blog-admin-preview h3 { color: #061f6b; margin: 0 0 10px; }
+.blog-admin-preview p, .blog-admin-preview li { line-height: 1.7; }
+.blog-admin-preview img { max-width: 100%; border-radius: 10px; }
+.blog-admin-preview a { color: #061f6b; text-decoration: underline; }
+.blog-admin-upload { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.blog-admin-cover { width: 86px; height: 54px; object-fit: cover; border-radius: 8px; border: 1px solid #d9e0ea; }
+.blog-admin-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.blog-admin-error { padding: 12px 14px; border-radius: 9px; background: #fff1f1; color: #a32020; font-size: .875rem; }
+@media (max-width: 860px) {
+  .blog-admin-row { grid-template-columns: 1fr auto; }
+  .blog-admin-row > span, .blog-admin-row > small { grid-column: 1; }
+  .blog-admin-grid { grid-template-columns: 1fr; }
+}

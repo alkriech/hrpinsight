@@ -73,7 +73,7 @@ try {
   if (!admin) throw new Error('Akun admin tidak ditemukan.');
   const kept = existingMembers.filter((m) => !DEMO_USERNAMES.includes(m.username));
   console.log('  Mengosongkan data lama dan menghapus akun demo…');
-  for (const t of ['responses', 'media', 'training_members', 'help', 'templates', 'audit', 'forms', 'trainings', 'sessions', 'rate_limits']) await db.prepare('DELETE FROM ' + t).run();
+  for (const t of ['blog_post_tags', 'blog_media', 'blog_posts', 'blog_tags', 'blog_categories', 'responses', 'media', 'training_members', 'help', 'templates', 'audit', 'forms', 'trainings', 'sessions', 'rate_limits']) await db.prepare('DELETE FROM ' + t).run();
   if (bucket) { const listed = await bucket.list({ prefix: 'banners/' }); for (const o of listed.objects) await bucket.delete(o.key); }
   for (const m of existingMembers) {
     if (DEMO_USERNAMES.includes(m.username)) {
@@ -257,7 +257,7 @@ try {
     return [open, close];
   }
 
-  const SUMMARY = { members: kept.length, trainings: 0, forms: 0, responses: 0, templates: 0, help: 0, audit: 0 };
+  const SUMMARY = { members: kept.length, trainings: 0, forms: 0, responses: 0, templates: 0, help: 0, blog: 0, audit: 0 };
 
   const audit = [];
   const logAudit = (actorId, actorName, action, targetId, detail, when) => audit.push([randomUUID(), actorId, actorName, action, targetId, detail, new Date(when).toISOString()]);
@@ -526,6 +526,87 @@ try {
     SUMMARY.help++;
   }
 
+  const blogCategoryIds = {};
+  const blogTagIds = {};
+  const blogCreatedAt = new Date(Date.now() - 4 * DAY).toISOString();
+  for (const [slug, name] of [['catatan-lapangan', 'Catatan lapangan'], ['panduan-riset', 'Panduan riset']]) {
+    const id = randomUUID();
+    blogCategoryIds[slug] = id;
+    stmts.push(db.prepare('INSERT INTO blog_categories (id,name,slug,created_at) VALUES (?,?,?,?)').bind(id, name, slug, blogCreatedAt));
+  }
+  for (const [slug, name] of [['contoh', 'Contoh'], ['evaluasi', 'Evaluasi'], ['metodologi', 'Metodologi']]) {
+    const id = randomUUID();
+    blogTagIds[slug] = id;
+    stmts.push(db.prepare('INSERT INTO blog_tags (id,name,slug,created_at) VALUES (?,?,?,?)').bind(id, name, slug, blogCreatedAt));
+  }
+
+  const BLOG_POSTS = [
+    {
+      slug: 'contoh-ringkasan-evaluasi-lapangan',
+      title: 'Contoh: Menyusun ringkasan evaluasi lapangan',
+      excerpt: 'Artikel contoh untuk mencoba tampilan daftar, filter, dan halaman detail blog.',
+      category: 'catatan-lapangan',
+      tags: ['contoh', 'evaluasi'],
+      status: 'published',
+      daysAgo: 2,
+      content: `Artikel ini adalah **contoh** untuk pratinjau fitur blog. Hapus atau ganti dengan artikel resmi sebelum digunakan untuk publikasi.
+
+## Mengapa ringkasan dibutuhkan
+
+Ringkasan evaluasi membantu tim melihat pola yang berulang tanpa harus membaca seluruh respons satu per satu.
+
+- Kelompokkan temuan berdasarkan topik.
+- Catat konteks lapangan yang menyertainya.
+- Tandai bagian yang masih memerlukan verifikasi.
+
+> Angka dalam artikel contoh ini tidak mewakili data kegiatan yang sebenarnya.`,
+    },
+    {
+      slug: 'contoh-catatan-dari-lapangan',
+      title: 'Contoh: Catatan dari lapangan menuju pertanyaan riset',
+      excerpt: 'Ilustrasi alur mengubah observasi sederhana menjadi pertanyaan yang dapat diteliti.',
+      category: 'catatan-lapangan',
+      tags: ['contoh', 'metodologi'],
+      status: 'published',
+      daysAgo: 6,
+      content: `Ini adalah **artikel contoh** yang menunjukkan bagaimana catatan lapangan dapat menjadi titik awal riset.
+
+1. Awali dengan deskripsi singkat mengenai situasi.
+2. Tulis pertanyaan yang muncul dari situasi tersebut.
+3. Tentukan data apa yang relevan untuk menjawabnya.
+
+Semua nama, tempat, dan situasi dalam contoh ini bersifat ilustratif.`,
+    },
+    {
+      slug: 'contoh-draft-panduan-wawancara',
+      title: 'Contoh: Panduan singkat wawancara',
+      excerpt: 'Draf contoh untuk menguji status artikel sebelum diterbitkan.',
+      category: 'panduan-riset',
+      tags: ['contoh', 'metodologi'],
+      status: 'draft',
+      daysAgo: 1,
+      content: `Draf **contoh** ini sengaja tidak ditampilkan di blog publik. Gunakan untuk mencoba tombol terbitkan dan penyesuaian tanggal publikasi.
+
+- [x] Menyiapkan pertanyaan utama
+- [ ] Menambahkan daftar pertanyaan lanjutan
+- [ ] Meminta tinjauan rekan tim`,
+    },
+  ];
+
+  for (const post of BLOG_POSTS) {
+    const id = randomUUID();
+    const when = new Date(Date.now() - post.daysAgo * DAY).toISOString();
+    const publishedAt = post.status === 'published' ? when.slice(0, 10) : null;
+    stmts.push(db.prepare('INSERT INTO blog_posts (id,slug,title,excerpt,content_md,author,category_id,status,published_at,created_by,updated_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(
+      id, post.slug, post.title, post.excerpt, post.content, 'Tim HRP (contoh)', blogCategoryIds[post.category], post.status, publishedAt, admin.id, admin.id, when, when,
+    ));
+    for (const slug of post.tags) {
+      stmts.push(db.prepare('INSERT INTO blog_post_tags (post_id,tag_id) VALUES (?,?)').bind(id, blogTagIds[slug]));
+    }
+    logAudit(admin.id, admin.name, 'blog.create', id, 'Artikel contoh untuk pratinjau blog', when);
+    SUMMARY.blog++;
+  }
+
   const nowMs = Date.now();
   logAudit(admin.id, admin.name, 'workspace.setup.local', 'hrportal', '', spreadDays(0, nowMs - 560 * DAY, nowMs - 540 * DAY));
   logAudit(admin.id, admin.name, 'privacy.update', 'hrportal', '', spreadDays(0, nowMs - 300 * DAY, nowMs - 290 * DAY));
@@ -554,7 +635,7 @@ try {
     SUMMARY.audit++;
   }
 
-  console.log('  Menyimpan ' + SUMMARY.responses + ' respons, ' + SUMMARY.forms + ' formulir, ' + SUMMARY.trainings + ' kegiatan…');
+  console.log('  Menyimpan ' + SUMMARY.responses + ' respons, ' + SUMMARY.forms + ' formulir, ' + SUMMARY.trainings + ' kegiatan, ' + SUMMARY.blog + ' artikel blog…');
   const chunk = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
   for (const group of chunk(stmts, 60)) {
     const results = await db.batch(group);
@@ -570,6 +651,7 @@ try {
   console.log('  Tim       : ' + s.m);
   console.log('  Template  : ' + s.tp);
   console.log('  Bantuan   : ' + s.h);
+  console.log('  Blog      : ' + SUMMARY.blog + ' (artikel contoh, lokal saja)');
   console.log('  Audit     : ' + s.a);
   console.log('\nAkun lama tetap berlaku dengan sandi tidak berubah: ' + Object.keys(byUsername).join(', ') + '.');
   console.log('Tidak ada akun demo tambahan yang dibuat. Staf yang ada diberi akses semua kegiatan contoh.');

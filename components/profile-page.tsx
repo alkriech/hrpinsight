@@ -1,97 +1,19 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
 import {
-  ArrowRight, ArrowUpRight, Check, ChevronDown, Mail, MapPin, Menu,
-  Phone, X,
+  ArrowRight, ArrowUpRight, Check, ChevronDown, Mail, MapPin, Phone,
 } from 'lucide-react';
-import { profileContent, type ProfileLink } from '@/content/profile';
-import './profile-page.css';
-
-const SECTION_IDS = profileContent.nav
-  .map(item => item.sectionId)
-  .filter((id): id is string => Boolean(id));
+import { profileContent } from '@/content/profile';
+import PublicShell from './public-shell';
 
 export default function ProfilePage() {
-  const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [activeSection, setActiveSection] = useState(SECTION_IDS[0] ?? '');
   const [openArea, setOpenArea] = useState<number | null>(0);
   const { brand, hero } = profileContent;
 
-  useEffect(() => {
-    if (pathname !== '/') return;
-    const onScroll = () => {
-      const threshold = 150;
-      let current = SECTION_IDS[0] ?? '';
-      for (const id of SECTION_IDS) {
-        const element = document.getElementById(id);
-        if (element && element.getBoundingClientRect().top <= threshold) current = id;
-      }
-      setActiveSection(current);
-    };
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, [pathname]);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [menuOpen]);
-
-  const isActive = (item: ProfileLink) => pathname !== '/'
-    ? item.href === pathname || (item.href !== '/' && pathname.startsWith(`${item.href}/`))
-    : Boolean(item.sectionId && item.sectionId === activeSection);
-
   return (
-    <div className="profile-page">
-      <a className="profile-skip" href="#profile-main">Lewati ke konten</a>
-
-      <header className={`profile-header${menuOpen ? ' profile-header-open' : ''}`}>
-        <div className="profile-container profile-header-inner">
-          <Link href="/" className="profile-brand" aria-label={`${brand.name} — beranda`}>
-            <img src={brand.logo} alt={brand.logoAlt} width={46} height={46} />
-            <span className="profile-brand-copy">
-              <strong>{brand.shortName}</strong>
-              <span>{brand.name}</span>
-            </span>
-          </Link>
-
-          <button
-            type="button"
-            className="profile-menu-toggle"
-            aria-expanded={menuOpen}
-            aria-controls="profile-nav"
-            aria-label={menuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
-            onClick={() => setMenuOpen(value => !value)}
-          >
-            {menuOpen ? <X size={23} aria-hidden="true" /> : <Menu size={23} aria-hidden="true" />}
-          </button>
-
-          <nav id="profile-nav" className="profile-nav" aria-label="Navigasi utama">
-            {profileContent.nav.map(item => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`profile-nav-link${isActive(item) ? ' profile-nav-active' : ''}`}
-                aria-current={isActive(item) ? 'page' : undefined}
-                onClick={() => setMenuOpen(false)}
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
-        </div>
-      </header>
-
-      <main id="profile-main" tabIndex={-1}>
+    <PublicShell>
         <section id="profil" className="profile-hero" aria-labelledby="profile-title">
           <div className="profile-container profile-hero-inner">
             <div className="profile-hero-copy">
@@ -384,25 +306,6 @@ export default function ProfilePage() {
             </div>
           </div>
         </section>
-      </main>
-
-      <footer className="profile-footer">
-        <div className="profile-container profile-footer-inner">
-          <div className="profile-footer-brand">
-            <img src={brand.logo} alt={brand.logoAlt} width={54} height={54} />
-            <div>
-              <strong>{brand.name}</strong>
-              <p>{profileContent.footer.note}</p>
-            </div>
-          </div>
-          <nav aria-label="Tautan kaki halaman">
-            {profileContent.footer.links.map(link => (
-              <Link key={link.href} href={link.href}>{link.label}</Link>
-            ))}
-            <Link href="/">Ke atas<ArrowUpRight size={14} aria-hidden="true" /></Link>
-          </nav>
-        </div>
-      </footer>
-    </div>
+    </PublicShell>
   );
 }

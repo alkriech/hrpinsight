@@ -16,7 +16,7 @@
     "test": "npm run typecheck && npm run test:security",
     "lint": "bash scripts/sites-env.sh -- eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "bash scripts/sites-env.sh -- drizzle-kit generate",
-    "test:security": "node --test --test-concurrency=1 tests/security.test.mjs tests/hardening.test.mjs tests/phase0.test.mjs",
+    "test:security": "node --test --test-concurrency=1 tests/security.test.mjs tests/hardening.test.mjs tests/phase0.test.mjs tests/phase2.test.mjs",
     "typecheck": "tsc --noEmit",
     "setup:local": "node scripts/local-setup.mjs",
     "seed:dummy": "node scripts/seed-dummy.mjs",

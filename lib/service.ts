@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { PROGRAMS, STATUSES, FORM_TYPES, TRAINING_EXPORT_COLUMNS, trainingExportRecord, cleanQuestions, publicQuestions, validateAnswers, computeScore, normalize, csv, csvCell, mean, ROLES, type Question, type Training } from './domain';
 import { encrypt, decrypt, sha256, keyedHash, randomToken, readJson, requireMutationOrigin, secureResponse, HttpError, fail } from './security';
 import { hashPassword, verifyPassword } from './password';
+import { blogPostInput, blogStatusInput, formatBlogPost, RESERVED_BLOG_SLUGS, slugify, uniqueBlogSlug, type BlogFormatResult } from './blog';
 export type AppEnv = {
     DB: any;
     BUCKET: any;
@@ -83,6 +84,37 @@ export function createService(env: AppEnv) {
     const log = async (user: any, action: string, target: string | null = null, detail = '') => auditStmt(user, action, target, detail).run();
     const redactSecrets = (value: unknown) => { let text = String(value ?? ''); for (const secret of [env.GEMINI_API_KEY, env.GROQ_API_KEY, env.TELEGRAM_TOKEN]) if (secret) text = text.split(secret).join('[redacted]'); return text.slice(0, 300); };
     const structured = (level: 'info' | 'warn' | 'error', event: string, fields: Record<string, unknown> = {}) => { const safe: Record<string, unknown> = {}; for (const [key, value] of Object.entries(fields)) safe[key] = typeof value === 'string' ? redactSecrets(value) : value; structuredLog(level, event, safe); };
+    const blogTagRows = async (postIds: string[]): Promise<Record<string, unknown>[]> => postIds.length
+        ? await all(`SELECT pt.post_id,t.name,t.slug FROM blog_post_tags pt JOIN blog_tags t ON t.id=pt.tag_id WHERE pt.post_id IN (${postIds.map(() => '?').join(',')})`, ...postIds)
+        : [];
+    const blogPostById = async (postId: string, publishedOnly = false): Promise<BlogFormatResult | null> => {
+        const row = await one(`SELECT p.*,c.name AS category_name,c.slug AS category_slug FROM blog_posts p LEFT JOIN blog_categories c ON c.id=p.category_id WHERE p.id=? AND p.deleted_at IS NULL${publishedOnly ? ` AND p.status='published' AND p.published_at IS NOT NULL` : ''}`, postId);
+        if (!row) return null;
+        return formatBlogPost(row as Record<string, unknown>, await blogTagRows([postId]));
+    };
+    const upsertBlogTerm = async (table: 'blog_categories' | 'blog_tags', name: string) => {
+        const clean = String(name ?? '').trim().slice(0, 100);
+        if (!clean) return null;
+        const termSlug = slugify(clean);
+        await run(`INSERT INTO ${table} (id,name,slug,created_at) VALUES (?,?,?,?) ON CONFLICT(slug) DO UPDATE SET name=excluded.name`, id(), clean, termSlug, now());
+        return await one(`SELECT id,name,slug FROM ${table} WHERE slug=?`, termSlug);
+    };
+    const blogCover = async (mediaId?: string | null) => {
+        if (!mediaId) return { key: null, mime: null };
+        const row = await one('SELECT key,mime FROM blog_media WHERE id=?', mediaId);
+        if (!row)
+            fail(400, 'Sampul tidak ditemukan. Unggah ulang gambar.');
+        return { key: String(row.key), mime: String(row.mime) };
+    };
+    const blogPublicMedia = async (mediaId: string) => {
+        const row = await one(`SELECT m.* FROM blog_media m JOIN blog_posts p ON p.id=m.post_id WHERE m.id=? AND p.status='published' AND p.deleted_at IS NULL`, mediaId);
+        if (!row)
+            fail(404, 'Gambar tidak ditemukan.');
+        const file = await env.BUCKET.get(String(row.key));
+        if (!file)
+            fail(404, 'Gambar tidak tersedia.');
+        return new Response(file.body, { headers: { 'Content-Type': String(row.mime), 'Content-Length': String(row.size), 'Content-Security-Policy': "default-src 'none'; sandbox" } });
+    };
     const purgeSummaryCache = async (trainingId: string, keepKey?: string) => { let deleted = 0; try {
         let cursor: string | undefined;
         do {
@@ -870,11 +902,189 @@ export function createService(env: AppEnv) {
                 return mediaResponse(parts[3], fid);
             fail(404, 'Halaman tidak ditemukan.');
         }
+        if (parts[0] === 'blog' && parts[1] !== 'admin' && method === 'GET') {
+            await rate('blog:' + (request.headers.get('cf-connecting-ip') ?? 'unknown'), 300, 60);
+            if (parts[1] === 'media' && parts[2])
+                return blogPublicMedia(parts[2]);
+            if (parts[1] === 'sitemap' && parts.length === 2) {
+                const rows = await all(`SELECT slug,updated_at,published_at FROM blog_posts WHERE status='published' AND published_at IS NOT NULL AND deleted_at IS NULL ORDER BY published_at DESC`);
+                return json({ posts: rows });
+            }
+            if (parts.length === 1 || (parts[1] === 'posts' && parts.length === 2)) {
+                const search = String(url.searchParams.get('q') ?? '').trim().slice(0, 120);
+                const category = String(url.searchParams.get('category') ?? '').trim().slice(0, 100);
+                const tag = String(url.searchParams.get('tag') ?? '').trim().slice(0, 100);
+                const page = Math.max(1, Number(url.searchParams.get('page') ?? 1) || 1);
+                const limit = Math.min(24, Math.max(1, Number(url.searchParams.get('limit') ?? 9) || 9));
+                const where = [`p.status='published'`, 'p.published_at IS NOT NULL', 'p.deleted_at IS NULL'];
+                const args: unknown[] = [];
+                if (search) {
+                    where.push('(LOWER(p.title) LIKE ? OR LOWER(p.excerpt) LIKE ? OR LOWER(p.content_md) LIKE ?)');
+                    const term = `%${search.toLowerCase()}%`;
+                    args.push(term, term, term);
+                }
+                if (category) { where.push('c.slug=?'); args.push(category); }
+                if (tag) {
+                    where.push('EXISTS (SELECT 1 FROM blog_post_tags pt JOIN blog_tags t ON t.id=pt.tag_id WHERE pt.post_id=p.id AND t.slug=?)');
+                    args.push(tag);
+                }
+                const clause = where.join(' AND ');
+                const total = Number((await one(`SELECT COUNT(*) AS c FROM blog_posts p LEFT JOIN blog_categories c ON c.id=p.category_id WHERE ${clause}`, ...args))?.c ?? 0);
+                const rows = await all(`SELECT p.*,c.name AS category_name,c.slug AS category_slug FROM blog_posts p LEFT JOIN blog_categories c ON c.id=p.category_id WHERE ${clause} ORDER BY p.published_at DESC,p.created_at DESC LIMIT ? OFFSET ?`, ...args, limit, (page - 1) * limit);
+                const tags = await blogTagRows(rows.map((row: any) => String(row.id)));
+                return json({
+                    posts: rows.map((row: any) => formatBlogPost(row, tags)),
+                    total,
+                    page,
+                    pages: Math.max(1, Math.ceil(total / limit)),
+                    categories: await all('SELECT name,slug FROM blog_categories ORDER BY name'),
+                    tags: await all('SELECT name,slug FROM blog_tags ORDER BY name'),
+                });
+            }
+            if (parts[1] === 'posts' && parts[2] && parts.length === 3) {
+                const slug = decodeURIComponent(parts[2]);
+                const row = await one(`SELECT p.*,c.name AS category_name,c.slug AS category_slug FROM blog_posts p LEFT JOIN blog_categories c ON c.id=p.category_id WHERE p.slug=? AND p.status='published' AND p.published_at IS NOT NULL AND p.deleted_at IS NULL`, slug);
+                if (!row)
+                    fail(404, 'Artikel tidak ditemukan.');
+                const post = formatBlogPost(row, await blogTagRows([String(row.id)]));
+                const relatedRows = await all(`SELECT p.*,c.name AS category_name,c.slug AS category_slug FROM blog_posts p LEFT JOIN blog_categories c ON c.id=p.category_id WHERE p.id<>? AND p.status='published' AND p.published_at IS NOT NULL AND p.deleted_at IS NULL ORDER BY (p.category_id=?) DESC,p.published_at DESC LIMIT 3`, row.id, row.category_id ?? '');
+                const relatedTags = await blogTagRows(relatedRows.map((related: any) => String(related.id)));
+                return json({ post, related: relatedRows.map((related: any) => formatBlogPost(related, relatedTags)) });
+            }
+            fail(404, 'Halaman tidak ditemukan.');
+        }
         const u = await requireUser(request);
         if (u.must_change_password && !['session', 'account', 'logout'].includes(parts[0]))
             fail(403, 'Ganti sandi sementara Anda sebelum melanjutkan.');
         if (!['GET', 'HEAD'].includes(method))
             await rate('write:' + u.id, 180, 60);
+        if (parts[0] === 'blog' && parts[1] === 'admin') {
+            requireDataAccess(u);
+            if (parts[2] === 'media' && method === 'POST') {
+                const max = 10 * 1024 * 1024;
+                if (Number(request.headers.get('content-length') ?? 0) > max)
+                    fail(413, 'Ukuran gambar maksimal 10 MB.');
+                const data = await (await boundedMediaRequest(request, max)).formData();
+                const file = data.get('file');
+                if (!(file instanceof File) || file.size < 1 || file.size > max)
+                    fail(400, 'Pilih file gambar maksimal 10 MB.');
+                const bytes = new Uint8Array(await file.arrayBuffer());
+                const mime = detectMedia(bytes);
+                if (!mime?.startsWith('image/'))
+                    fail(415, 'Gunakan foto PNG, JPG, atau WebP.');
+                const postId = String(data.get('post_id') ?? '') || null;
+                if (postId && !await one('SELECT 1 FROM blog_posts WHERE id=? AND deleted_at IS NULL', postId))
+                    fail(400, 'Artikel tidak ditemukan.');
+                const mid = id(), key = 'blog/' + (postId ?? 'draft') + '/' + mid;
+                await env.BUCKET.put(key, bytes, { httpMetadata: { contentType: mime } });
+                try {
+                    await run('INSERT INTO blog_media (id,key,mime,size,post_id,uploaded_by,created_at) VALUES (?,?,?,?,?,?,?)', mid, key, mime, file.size, postId, u.id, now());
+                }
+                catch (error) {
+                    await env.BUCKET.delete(key);
+                    throw error;
+                }
+                await log(u, 'blog.media.upload', mid);
+                return json({ id: mid, key, mime, size: file.size, url: `/api/blog/media/${mid}` }, 201);
+            }
+            if (parts[2] === 'posts') {
+                if (parts.length === 3 && method === 'GET') {
+                    const rows = await all(`SELECT p.*,c.name AS category_name,c.slug AS category_slug FROM blog_posts p LEFT JOIN blog_categories c ON c.id=p.category_id WHERE p.deleted_at IS NULL ORDER BY p.updated_at DESC`);
+                    const tags = await blogTagRows(rows.map((row: any) => String(row.id)));
+                    return json({ posts: rows.map((row: any) => formatBlogPost(row, tags)), categories: await all('SELECT id,name,slug FROM blog_categories ORDER BY name'), tags: await all('SELECT id,name,slug FROM blog_tags ORDER BY name') });
+                }
+                if (parts.length === 4 && method === 'GET') {
+                    const post = await blogPostById(parts[3]);
+                    if (!post)
+                        fail(404, 'Artikel tidak ditemukan.');
+                    return json({ post });
+                }
+                const writePost = async (existingId: string | null) => {
+                    const b = blogPostInput.parse(await body());
+                    const cover = await blogCover(b.cover_media_id);
+                    const category = await upsertBlogTerm('blog_categories', b.category);
+                    const tagIds: string[] = [];
+                    const seen = new Set<string>();
+                    for (const name of b.tags) {
+                        const key = name.toLowerCase();
+                        if (seen.has(key))
+                            continue;
+                        seen.add(key);
+                        const term = await upsertBlogTerm('blog_tags', name);
+                        if (term)
+                            tagIds.push(String(term.id));
+                    }
+                    const requestedSlug = String(b.slug ?? b.title).toLowerCase();
+                    if (RESERVED_BLOG_SLUGS.has(requestedSlug) || RESERVED_BLOG_SLUGS.has(slugify(requestedSlug)))
+                        fail(400, 'Slug ini digunakan oleh halaman sistem. Pilih slug lain.');
+                    const slug = await uniqueBlogSlug(
+                        async (candidate, current) => Boolean(await one('SELECT 1 FROM blog_posts WHERE slug=? AND id<>?', candidate, current)),
+                        b.slug ?? b.title,
+                        existingId ?? '',
+                    );
+                    const time = now(), postId = existingId ?? id();
+                    const publishedAt = b.status === 'published'
+                        ? (b.published_at || time.slice(0, 10))
+                        : (b.published_at || null);
+                    const coreValues = [slug, b.title, b.excerpt, b.content_md, cover.key, cover.mime, b.cover_media_id ?? null, b.author, category?.id ?? null, b.status, publishedAt];
+                    if (existingId) {
+                        await db.batch([
+                            stmt('UPDATE blog_posts SET slug=?,title=?,excerpt=?,content_md=?,cover_key=?,cover_mime=?,cover_media_id=?,author=?,category_id=?,status=?,published_at=?,updated_by=?,updated_at=? WHERE id=? AND deleted_at IS NULL', ...coreValues, u.id, time, postId),
+                            stmt('DELETE FROM blog_post_tags WHERE post_id=?', postId),
+                            ...tagIds.map(tagId => stmt('INSERT INTO blog_post_tags (post_id,tag_id) VALUES (?,?)', postId, tagId)),
+                            stmt('UPDATE blog_media SET post_id=? WHERE id=?', postId, b.cover_media_id ?? ''),
+                            auditStmt(u, 'blog.update', postId, b.title.slice(0, 120)),
+                        ]);
+                    }
+                    else {
+                        await db.batch([
+                            stmt('INSERT INTO blog_posts (id,slug,title,excerpt,content_md,cover_key,cover_mime,cover_media_id,author,category_id,status,published_at,created_by,updated_by,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', postId, ...coreValues, u.id, u.id, time, time),
+                            ...tagIds.map(tagId => stmt('INSERT INTO blog_post_tags (post_id,tag_id) VALUES (?,?)', postId, tagId)),
+                            stmt('UPDATE blog_media SET post_id=? WHERE id=?', postId, b.cover_media_id ?? ''),
+                            auditStmt(u, 'blog.create', postId, b.title.slice(0, 120)),
+                        ]);
+                    }
+                    return blogPostById(postId);
+                };
+                if (parts.length === 3 && method === 'POST') {
+                    const post = await writePost(null);
+                    structured('info', 'blog.post_created', { post_id: post?.id, status: post?.status });
+                    return json({ post }, 201);
+                }
+                if (parts.length === 4 && method === 'PUT') {
+                    const current = await one('SELECT 1 FROM blog_posts WHERE id=? AND deleted_at IS NULL', parts[3]);
+                    if (!current)
+                        fail(404, 'Artikel tidak ditemukan.');
+                    const post = await writePost(parts[3]);
+                    return json({ post });
+                }
+                if (parts.length === 5 && parts[4] === 'status' && method === 'POST') {
+                    const current = await one('SELECT * FROM blog_posts WHERE id=? AND deleted_at IS NULL', parts[3]);
+                    if (!current)
+                        fail(404, 'Artikel tidak ditemukan.');
+                    const b = blogStatusInput.parse(await body());
+                    const publishedAt = b.status === 'published'
+                        ? (b.published_at || now().slice(0, 10))
+                        : (b.published_at || current.published_at);
+                    await db.batch([
+                        stmt('UPDATE blog_posts SET status=?,published_at=?,updated_by=?,updated_at=? WHERE id=?', b.status, publishedAt, u.id, now(), parts[3]),
+                        auditStmt(u, `blog.status.${b.status}`, parts[3]),
+                    ]);
+                    return json({ post: await blogPostById(parts[3]) });
+                }
+                if (parts.length === 4 && method === 'DELETE') {
+                    const current = await one('SELECT 1 FROM blog_posts WHERE id=? AND deleted_at IS NULL', parts[3]);
+                    if (!current)
+                        fail(404, 'Artikel tidak ditemukan.');
+                    await db.batch([
+                        stmt('UPDATE blog_posts SET deleted_at=?,updated_by=?,updated_at=? WHERE id=?', now(), u.id, now(), parts[3]),
+                        auditStmt(u, 'blog.delete', parts[3]),
+                    ]);
+                    return json({ ok: true });
+                }
+            }
+            fail(404, 'Halaman tidak ditemukan.');
+        }
         if (parts[0] === 'logout' && method === 'POST') {
             await run('DELETE FROM sessions WHERE hash=?', u.hash);
             await log(u, 'auth.logout', u.id);

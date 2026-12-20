@@ -40,7 +40,12 @@ const worker = {
         }
         const response = await handler.fetch(request, env, ctx);
         const secured = new Response(response.body, response);
-        applySecurityHeaders(secured.headers, request.url);
+        const path = url.pathname.replace(/\/+$/, '') || '/';
+        const indexable = path === '/' || path === '/insight' || path === '/blog'
+            || (path.startsWith('/blog/') && path !== '/blog/admin' && !path.startsWith('/blog/admin/'))
+            || path === '/blog/rss.xml' || path === '/sitemap.xml' || path === '/robots.txt'
+            || path === '/favicon.svg' || path.startsWith('/images/') || path.startsWith('/fonts/');
+        applySecurityHeaders(secured.headers, request.url, { indexable });
         return secured;
     },
     async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
