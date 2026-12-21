@@ -47,17 +47,17 @@ export function SkylineHero() {
       <div className="skyline-copy">
         <span className="skyline-eyebrow">
           <Sparkles size={14} aria-hidden="true" />
-          HAFECS Research &amp; Publication
+          Yayasan Hasnur Centre · HRP
         </span>
         <h1 id="landing-title" className="skyline-title">
-          Aplikasi pengelolaan dan evaluasi pelatihan
+          Dari pertanyaan lapangan menjadi bukti yang dipercaya.
         </h1>
         <p className="skyline-lede">
-          HRP Insight dipakai tim HRP untuk mencatat kegiatan pelatihan, membuat formulir, dan melihat hasil evaluasi peserta. Formulir layanan dapat diisi tanpa membuat akun.
+          HAFECS Research &amp; Publication membantu organisasi pendidikan memahami kondisi nyata, merancang intervensi yang lebih tepat, dan membaca dampaknya secara utuh.
         </p>
         <div className="skyline-actions">
           <Button asChild className="landing-button">
-            <a href="#formulir">Buka formulir<ArrowRight size={18} aria-hidden="true" /></a>
+            <a href="#formulir">Ajukan layanan<ArrowRight size={18} aria-hidden="true" /></a>
           </Button>
           <Button asChild className="landing-button landing-button-secondary">
             <Link href="/ringkasan">Masuk ke workspace</Link>

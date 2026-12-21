@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import ProfilePage from '@/components/profile-page';
+import LandingPage from '@/components/landing';
 import { profileContent } from '@/content/profile';
 
 export const metadata: Metadata = {
@@ -9,12 +9,12 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'id_ID',
     siteName: profileContent.brand.name,
-    title: 'HRP — Dari pertanyaan lapangan menjadi bukti yang dipercaya',
+    title: 'HRP — ' + profileContent.hero.title + profileContent.hero.accent,
     description: profileContent.hero.description,
     images: [{ url: '/images/logo-hrp.jpg', width: 600, height: 300, alt: profileContent.brand.logoAlt }],
   },
 };
 
 export default function Page() {
-  return <ProfilePage />;
+  return <LandingPage hero="skyline" />;
 }

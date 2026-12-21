@@ -57,7 +57,6 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
 
   useEffect(() => {
     let active = true;
-    setState('loading');
     api('public/landing')
       .then((result: Landing) => {
         if (active) { setData(result); setState('ready'); }
@@ -96,7 +95,8 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
         <div className="landing-container landing-header-inner">
           <BrandMark className="landing-brand" />
           <nav className="landing-nav" aria-label="Navigasi utama">
-            <a href="#formulir">Formulir layanan</a><a href="#fitur">Fitur</a><a href="#workspace">Workspace</a>
+            <a href="#profil">Profil</a><a href="#layanan">Layanan</a><a href="#formulir">Formulir</a><a href="#workspace">Workspace</a>
+            <Link href="/blog">Blog</Link>
           </nav>
           <Button asChild className="landing-button landing-header-login">
             <Link href="/ringkasan">Masuk<ArrowRight size={17} aria-hidden="true" /></Link>
@@ -110,11 +110,11 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
               <SkylineHero />
             ) : (
               <div className="landing-hero-copy">
-                <span className="landing-eyebrow">HAFECS Research &amp; Publication</span>
-                <h1 id="landing-title">Aplikasi pengelolaan dan evaluasi pelatihan</h1>
-                <p>HRP Insight dipakai tim HRP untuk mencatat kegiatan pelatihan, membuat formulir, dan melihat hasil evaluasi peserta. Formulir layanan dapat diisi tanpa membuat akun.</p>
+                <span className="landing-eyebrow">Yayasan Hasnur Centre · HRP</span>
+                <h1 id="landing-title">Dari pertanyaan lapangan menjadi <em style={{ fontStyle: 'italic', color: '#4f6ef7' }}>bukti yang dipercaya.</em></h1>
+                <p>HAFECS Research &amp; Publication membantu organisasi pendidikan memahami kondisi nyata, merancang intervensi yang lebih tepat, dan membaca dampaknya secara utuh.</p>
                 <div className="landing-hero-actions">
-                  <Button asChild className="landing-button"><a href="#formulir">Buka formulir<ArrowRight size={18} aria-hidden="true" /></a></Button>
+                  <Button asChild className="landing-button"><a href="#formulir">Ajukan layanan<ArrowRight size={18} aria-hidden="true" /></a></Button>
                   <Button asChild className="landing-button landing-button-secondary"><Link href="/ringkasan">Masuk ke workspace</Link></Button>
                 </div>
               </div>
@@ -152,25 +152,40 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
             {!skyline && <div className="landing-hero-bottom"><span>Pelatihan</span><span>Survei</span><span>Asesmen</span></div>}
           </div>
         </section>
-        <section id="fitur" className="landing-overview landing-section landing-container landing-reveal" aria-labelledby="overview-title">
+        <section id="profil" className="landing-overview landing-section landing-container landing-reveal" aria-labelledby="overview-title">
           <div className="landing-section-intro">
-            <span className="landing-eyebrow">FITUR</span>
-            <h2 id="overview-title">Fitur HRP Insight</h2>
+            <span className="landing-eyebrow">TENTANG HRP</span>
+            <h2 id="overview-title">Bukan sekadar riset. Bukan sekadar <em style={{ fontStyle: 'italic', color: '#4f6ef7' }}>publikasi.</em></h2>
+            <p style={{ maxWidth: 760, marginTop: 12, color: 'var(--landing-muted)' }}>HRP adalah unit Research &amp; Publication Yayasan Hasnur Centre. Kami bekerja di titik temu antara riset, pelatihan, dan penguatan ekosistem pendidikan.</p>
           </div>
           <div className="landing-capabilities">
-            <article><ClipboardList size={26} aria-hidden="true" /><h3>Rekap kegiatan</h3><p>Data semua kegiatan ditampilkan dalam satu tabel dan dapat diedit langsung.</p></article>
-            <article><BarChart3 size={26} aria-hidden="true" /><h3>Hasil evaluasi</h3><p>Respons peserta dirangkum otomatis dan dapat dijadikan laporan untuk dicetak.</p></article>
-            <article><ShieldCheck size={26} aria-hidden="true" /><h3>Keamanan data</h3><p>Respons disimpan terenkripsi. Lama penyimpanan diatur oleh pengelola.</p></article>
+            <article><ClipboardList size={26} aria-hidden="true" /><h3>Baca kebutuhan nyata</h3><p>Riset dan pemetaan untuk memahami konteks sebelum merancang solusi.</p></article>
+            <article><BarChart3 size={26} aria-hidden="true" /><h3>Rancang solusi yang bisa dipakai</h3><p>Rekomendasi yang bisa dikerjakan, bukan hanya laporan yang disimpan.</p></article>
+            <article><ShieldCheck size={26} aria-hidden="true" /><h3>Ukur dampak dengan jujur</h3><p>Evaluasi dan asesmen untuk melihat perubahan secara utuh.</p></article>
+          </div>
+        </section>
+
+        <section id="layanan" className="landing-section landing-container landing-reveal" aria-labelledby="layanan-title">
+          <div className="landing-section-intro">
+            <span className="landing-eyebrow">AREA LAYANAN</span>
+            <h2 id="layanan-title">Dari riset sampai <em style={{ fontStyle: 'italic', color: '#4f6ef7' }}>dampak.</em></h2>
+          </div>
+          <div className="landing-capabilities" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+            <article><ClipboardList size={24} aria-hidden="true" /><h3>Riset &amp; Pemetaan Kebutuhan</h3><p>Survei, wawancara, dan need analysis untuk membaca kondisi nyata.</p></article>
+            <article><BarChart3 size={24} aria-hidden="true" /><h3>Pelatihan &amp; Pengembangan</h3><p>Program learning yang dirancang dari kebutuhan lapangan.</p></article>
+            <article><ShieldCheck size={24} aria-hidden="true" /><h3>Evaluasi &amp; Pengukuran Dampak</h3><p>Pre-post, asesmen, dan laporan yang bisa ditindaklanjuti.</p></article>
+            <article><FileText size={24} aria-hidden="true" /><h3>Publikasi &amp; Diseminasi</h3><p>Ringkasan, laporan, dan materi yang mudah dipakai pemangku kepentingan.</p></article>
           </div>
         </section>
         <section id="workspace" className="landing-workspace-section landing-section landing-container landing-split landing-reveal" aria-labelledby="workspace-title">
           <div className="landing-section-copy">
             <span className="landing-eyebrow">UNTUK TIM HRP</span>
             <h2 id="workspace-title">Workspace pengelola</h2>
-            <p>Tim HRP masuk ke workspace untuk mencatat kegiatan, membuat formulir, dan melihat hasil evaluasi.</p>
+            <p>Tim HRP masuk ke workspace untuk mencatat kegiatan, membuat formulir, melihat pengajuan layanan, dan menyusun laporan evaluasi.</p>
             <ul className="landing-check-list">
               <li><Check size={17} aria-hidden="true" />Rekap kegiatan dan peserta</li>
               <li><Check size={17} aria-hidden="true" />Formulir dan data respons</li>
+              <li><Check size={17} aria-hidden="true" />Pengajuan layanan & status</li>
               <li><Check size={17} aria-hidden="true" />Laporan evaluasi siap cetak</li>
             </ul>
             <Button asChild className="landing-button"><Link href="/ringkasan">Masuk ke workspace<ArrowRight size={18} aria-hidden="true" /></Link></Button>
@@ -189,9 +204,12 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
 
         <section className="landing-bottom-cta landing-reveal" aria-labelledby="cta-title">
           <div className="landing-container">
-            <span className="landing-eyebrow">FORMULIR LAYANAN HRP</span>
-            <h2 id="cta-title">Isi formulir layanan</h2>
-            <Button asChild className="landing-button"><a href="#formulir">Buka formulir<ArrowRight size={18} aria-hidden="true" /></a></Button>
+            <span className="landing-eyebrow">KOLABORASI</span>
+            <h2 id="cta-title">Punya tantangan di lapangan? <em style={{ fontStyle: 'italic', color: '#4f6ef7' }}>Mari mulai dari data.</em></h2>
+            <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap', marginTop: 18 }}>
+              <Button asChild className="landing-button"><a href="#formulir">Ajukan layanan<ArrowRight size={18} aria-hidden="true" /></a></Button>
+              <Button asChild className="landing-button landing-button-secondary"><Link href="/blog">Baca artikel</Link></Button>
+            </div>
           </div>
         </section>
       </main>
@@ -200,11 +218,11 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
           <div className="landing-footer-top">
             <div className="landing-footer-brand">
               <BrandMark className="landing-brand" />
-              <p>Aplikasi pengelolaan dan evaluasi pelatihan HRP.</p>
+              <p>Unit Research &amp; Publication Yayasan Hasnur Centre. Dari pertanyaan lapangan menjadi bukti yang dipercaya.</p>
               <img src="/images/logo-hrp.jpg" alt="HAFECS Research & Publication" width={125} height={60} />
             </div>
             <nav aria-label="Formulir layanan"><h2>Formulir layanan</h2><a href="#pengajuan">Pengajuan kegiatan</a><a href="#masukan">Saran dan masukan</a></nav>
-            <nav aria-label="HRP Insight"><h2>HRP Insight</h2><Link href="/ringkasan">Masuk</Link></nav>
+            <nav aria-label="HRP Insight"><h2>HRP Insight</h2><Link href="/ringkasan">Masuk</Link><Link href="/blog">Blog</Link><Link href="/insight">Portal layanan</Link></nav>
           </div>
           <div className="landing-footer-bottom"><span /><a href="#landing-main">Ke atas<ArrowUpRight size={14} aria-hidden="true" /></a></div>
         </div>
