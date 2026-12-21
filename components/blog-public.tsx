@@ -103,7 +103,7 @@ export function BlogList({ initialSearch = '', initialTag = '' }: { initialSearc
   return (
     <div className="blog-page-inner">
       <header className="blog-page-heading">
-        <span className="profile-eyebrow">Cerita dari lapangan</span>
+        <span className="landing-eyebrow">Cerita dari lapangan</span>
         <h1>Blog <em>HRP</em></h1>
         <p>Catatan riset, refleksi kegiatan, dan gagasan yang tumbuh dari pertanyaan lapangan.</p>
       </header>
