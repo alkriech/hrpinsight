@@ -3,18 +3,19 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowRight, ArrowUpRight } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Menu, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { BrandMark } from './brand';
 import { profileContent } from '@/content/profile';
 import './landing.css';
-import './profile-page.css';
 
 const NAV = [
   { label: 'Profil', href: '/#profil' },
   { label: 'Layanan', href: '/#layanan' },
+  { label: 'Kolaborasi', href: '/#kolaborasi' },
+  { label: 'Tim', href: '/#tim' },
   { label: 'Formulir', href: '/#formulir' },
-  { label: 'Workspace', href: '/#workspace' },
+  { label: 'Kontak', href: '/#kontak' },
   { label: 'Blog', href: '/blog' },
 ] as const;
 
@@ -29,6 +30,7 @@ export default function PublicShell({
 }) {
   const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const { brand } = profileContent;
 
   useEffect(() => {
@@ -39,18 +41,21 @@ export default function PublicShell({
   }, []);
 
   return (
-    <div className={`landing-page profile-page${className ? ` ${className}` : ''}`}>
+    <div className={`landing-page${className ? ` ${className}` : ''}`}>
       <a className="landing-skip" href={`#${mainId}`}>Lewati ke konten</a>
       <header className={`landing-header${scrolled ? ' landing-header-scrolled' : ''}`}>
         <div className="landing-container landing-header-inner">
           <BrandMark className="landing-brand" />
-          <nav className="landing-nav" aria-label="Navigasi utama">
+          <button type="button" className="landing-menu-toggle" aria-expanded={menuOpen} aria-controls="landing-nav" aria-label={menuOpen ? 'Tutup menu' : 'Buka menu'} onClick={() => setMenuOpen(v => !v)}>
+            {menuOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+          </button>
+          <nav id="landing-nav" className={`landing-nav${menuOpen ? ' is-open' : ''}`} aria-label="Navigasi utama">
             {NAV.map((item) => {
               const active = item.href === '/blog' && pathname.startsWith('/blog');
               return item.href.startsWith('/#') ? (
-                <a key={item.href} href={item.href} aria-current={active ? 'page' : undefined}>{item.label}</a>
+                <a key={item.href} href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setMenuOpen(false)}>{item.label}</a>
               ) : (
-                <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined}>{item.label}</Link>
+                <Link key={item.href} href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setMenuOpen(false)}>{item.label}</Link>
               );
             })}
           </nav>
@@ -73,7 +78,7 @@ export default function PublicShell({
             <nav aria-label="Formulir layanan"><h2>Formulir layanan</h2><Link href="/#pengajuan">Pengajuan kegiatan</Link><Link href="/#masukan">Saran dan masukan</Link></nav>
             <nav aria-label="HRP Insight"><h2>HRP Insight</h2><Link href="/ringkasan">Masuk</Link><Link href="/blog">Blog</Link><Link href="/insight">Portal layanan</Link></nav>
           </div>
-          <div className="landing-footer-bottom"><span /><a href={`#${mainId}`}>Ke atas<ArrowUpRight size={14} aria-hidden="true" /></a></div>
+          <div className="landing-footer-bottom"><span>{brand.owner}</span><a href={`#${mainId}`}>Ke atas<ArrowUpRight size={14} aria-hidden="true" /></a></div>
         </div>
       </footer>
     </div>

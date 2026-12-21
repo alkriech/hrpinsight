@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check, ClipboardList,
-  FileText, Loader2, MessagesSquare, RefreshCw, ShieldCheck,
+  FileText, Loader2, Mail, MapPin, Menu, MessagesSquare, Phone, RefreshCw, ShieldCheck, X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { api } from './app-ui';
 import { BrandMark } from './brand';
 import { SkylineHero } from './skyline-hero';
+import { profileContent as c } from '@/content/profile';
 import './landing.css';
 
 type Landing = { name: string; request_url: string; feedback_url: string };
@@ -37,11 +38,11 @@ function FormLink({ href, label, state, secondary = false }: {
         </Button>
       ) : (
         <Button className={className} disabled>
-          {state === 'loading' ? <><Loader2 size={17} className="landing-spinner" aria-hidden="true" />Memuat formulir…</> : label}
+          {state === 'loading' ? <><Loader2 size={17} className="landing-spinner" aria-hidden="true" />Memuat formulir...</> : label}
         </Button>
       )}
       <span className="landing-action-note" role="status">
-        {state === 'loading' ? 'Menyiapkan tautan…' : state === 'error' ? 'Tautan gagal dimuat.' : href ? 'Tanpa akun' : 'Formulir belum dibuka.'}
+        {state === 'loading' ? 'Menyiapkan tautan...' : state === 'error' ? 'Tautan gagal dimuat.' : href ? 'Tanpa akun' : 'Formulir belum dibuka.'}
       </span>
     </div>
   );
@@ -53,6 +54,7 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
   const [state, setState] = useState<LoadState>('loading');
   const [attempt, setAttempt] = useState(0);
   const [scrolled, setScrolled] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const skyline = hero === 'skyline';
 
   useEffect(() => {
@@ -88,15 +90,25 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
     };
   }, []);
 
+  const closeMenu = () => setMenuOpen(false);
+
   return (
     <div className="landing-page" ref={pageRef}>
       <a className="landing-skip" href="#landing-main">Lewati ke konten</a>
       <header className={`landing-header${scrolled ? ' landing-header-scrolled' : ''}`}>
         <div className="landing-container landing-header-inner">
           <BrandMark className="landing-brand" />
-          <nav className="landing-nav" aria-label="Navigasi utama">
-            <a href="#profil">Profil</a><a href="#layanan">Layanan</a><a href="#formulir">Formulir</a><a href="#workspace">Workspace</a>
-            <Link href="/blog">Blog</Link>
+          <button type="button" className="landing-menu-toggle" aria-expanded={menuOpen} aria-controls="landing-nav" aria-label={menuOpen ? 'Tutup menu' : 'Buka menu'} onClick={() => setMenuOpen(v => !v)}>
+            {menuOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+          </button>
+          <nav id="landing-nav" className={`landing-nav${menuOpen ? ' is-open' : ''}`} aria-label="Navigasi utama">
+            <a href="#profil" onClick={closeMenu}>Profil</a>
+            <a href="#layanan" onClick={closeMenu}>Layanan</a>
+            <a href="#kolaborasi" onClick={closeMenu}>Kolaborasi</a>
+            <a href="#tim" onClick={closeMenu}>Tim</a>
+            <a href="#formulir" onClick={closeMenu}>Formulir</a>
+            <a href="#kontak" onClick={closeMenu}>Kontak</a>
+            <Link href="/blog" onClick={closeMenu}>Blog</Link>
           </nav>
           <Button asChild className="landing-button landing-header-login">
             <Link href="/ringkasan">Masuk<ArrowRight size={17} aria-hidden="true" /></Link>
@@ -152,6 +164,7 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
             {!skyline && <div className="landing-hero-bottom"><span>Pelatihan</span><span>Survei</span><span>Asesmen</span></div>}
           </div>
         </section>
+
         <section id="profil" className="landing-overview landing-section landing-container landing-reveal" aria-labelledby="overview-title">
           <div className="landing-section-intro">
             <span className="landing-eyebrow">TENTANG HRP</span>
@@ -177,6 +190,47 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
             <article><FileText size={24} aria-hidden="true" /><h3>Publikasi &amp; Diseminasi</h3><p>Ringkasan, laporan, dan materi yang mudah dipakai pemangku kepentingan.</p></article>
           </div>
         </section>
+
+        <section id="kolaborasi" className="landing-section landing-container landing-split landing-reveal" aria-labelledby="collab-title">
+          <div className="landing-section-copy">
+            <span className="landing-eyebrow">{c.collaboration.eyebrow}</span>
+            <h2 id="collab-title">{c.collaboration.title}</h2>
+            <p>{c.partners.paragraphs[0]}</p>
+            <ul className="landing-check-list">
+              {c.collaboration.models.map((m) => (
+                <li key={m.title}><Check size={17} aria-hidden="true" /><span><strong>{m.title}</strong> — {m.text}</span></li>
+              ))}
+            </ul>
+          </div>
+          <div className="landing-workspace-visual">
+            <div className="landing-workspace-card">
+              <div className="landing-workspace-card-heading"><span className="landing-icon landing-icon-blue"><BarChart3 size={22} aria-hidden="true" /></span><div><span>HRP</span><h3>{c.journey.title}</h3></div></div>
+              <ul className="landing-module-list">
+                {c.journey.steps.map((s, i) => (
+                  <li key={s.title}><span style={{width:28,height:28,borderRadius:999,background:'#eef2ff',display:'inline-flex',alignItems:'center',justifyContent:'center',fontSize:12,fontWeight:700,color:'#4f6ef7',flex:'0 0 auto'}}>{i + 1}</span><div><strong>{s.title}</strong><div style={{fontSize:'.9rem',color:'var(--landing-muted)'}}>{s.text}</div></div></li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="tim" className="landing-section landing-container landing-reveal" aria-labelledby="team-title">
+          <div className="landing-section-intro">
+            <span className="landing-eyebrow">{c.team.eyebrow}</span>
+            <h2 id="team-title">{c.team.title}</h2>
+            <p style={{ maxWidth: 760, marginTop: 12, color: 'var(--landing-muted)' }}>{c.team.description}</p>
+          </div>
+          <div className="landing-capabilities" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+            {c.team.members.map((m) => (
+              <article key={m.name} style={{ textAlign: 'center' }}>
+                <div style={{ width: 56, height: 56, borderRadius: 999, background: '#eef2ff', color: '#3451c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, margin: '0 auto 12px' }}>{m.initials}</div>
+                <h3>{m.name}</h3>
+                <p>{m.role}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+
         <section id="workspace" className="landing-workspace-section landing-section landing-container landing-split landing-reveal" aria-labelledby="workspace-title">
           <div className="landing-section-copy">
             <span className="landing-eyebrow">UNTUK TIM HRP</span>
@@ -202,14 +256,22 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
           </div>
         </section>
 
-        <section className="landing-bottom-cta landing-reveal" aria-labelledby="cta-title">
+        <section id="kontak" className="landing-bottom-cta landing-reveal" aria-labelledby="cta-title">
           <div className="landing-container">
-            <span className="landing-eyebrow">KOLABORASI</span>
-            <h2 id="cta-title">Punya tantangan di lapangan? <em style={{ fontStyle: 'italic', color: '#4f6ef7' }}>Mari mulai dari data.</em></h2>
+            <span className="landing-eyebrow">{c.contact.eyebrow}</span>
+            <h2 id="cta-title">{c.contact.title}</h2>
+            <p style={{ maxWidth: 700, margin: '10px auto 0', color: 'var(--landing-muted)' }}>{c.contact.description}</p>
             <div style={{ display: 'flex', gap: 12, justifyContent: 'center', flexWrap: 'wrap', marginTop: 18 }}>
               <Button asChild className="landing-button"><a href="#formulir">Ajukan layanan<ArrowRight size={18} aria-hidden="true" /></a></Button>
-              <Button asChild className="landing-button landing-button-secondary"><Link href="/blog">Baca artikel</Link></Button>
+              <Button asChild className="landing-button landing-button-secondary"><Link href="/blog">Lihat artikel</Link></Button>
             </div>
+            {(c.contact.email || c.contact.whatsapp || c.contact.address) && (
+              <div style={{ display: 'flex', gap: 18, justifyContent: 'center', flexWrap: 'wrap', marginTop: 22, color: '#53627a', fontSize: '.9rem' }}>
+                {c.contact.email && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Mail size={16} aria-hidden="true" />{c.contact.email}</span>}
+                {c.contact.whatsapp && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><Phone size={16} aria-hidden="true" />{c.contact.whatsapp}</span>}
+                {c.contact.address && <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}><MapPin size={16} aria-hidden="true" />{c.contact.address}</span>}
+              </div>
+            )}
           </div>
         </section>
       </main>
@@ -224,7 +286,7 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
             <nav aria-label="Formulir layanan"><h2>Formulir layanan</h2><a href="#pengajuan">Pengajuan kegiatan</a><a href="#masukan">Saran dan masukan</a></nav>
             <nav aria-label="HRP Insight"><h2>HRP Insight</h2><Link href="/ringkasan">Masuk</Link><Link href="/blog">Blog</Link><Link href="/insight">Portal layanan</Link></nav>
           </div>
-          <div className="landing-footer-bottom"><span /><a href="#landing-main">Ke atas<ArrowUpRight size={14} aria-hidden="true" /></a></div>
+          <div className="landing-footer-bottom"><span>{c.brand.owner}</span><a href="#landing-main">Ke atas<ArrowUpRight size={14} aria-hidden="true" /></a></div>
         </div>
       </footer>
     </div>

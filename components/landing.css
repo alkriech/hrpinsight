@@ -17,6 +17,7 @@
 .landing-page .landing-brand{flex-shrink:0}
 .landing-page .landing-nav{margin-inline:auto;display:flex;align-items:center;gap:30px}
 .landing-page .landing-nav a{color:#38465e;font-size:.875rem;font-weight:500;padding-block:10px;transition:color .2s ease}
+.landing-page .landing-menu-toggle{display:none;width:42px;height:42px;border:1px solid #d8e1ef;border-radius:10px;background:#fff;color:#26344d;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
 .landing-page .landing-header-login{min-height:42px;padding:9px 18px;font-size:.875rem}
 .landing-page .landing-hero{padding:145px 0 38px;position:relative;background:radial-gradient(ellipse at 8% 50%,#d8e9ffb3,transparent 48%),radial-gradient(ellipse at 94% 56%,#e6ddffc4,transparent 50%),linear-gradient(180deg,#fbf7fb 0%,#f0f0ff 46%,#eaf5ff 78%,#f5faff 100%)}
 .landing-page .landing-hero-copy{text-align:center;max-width:57rem;margin-inline:auto}
