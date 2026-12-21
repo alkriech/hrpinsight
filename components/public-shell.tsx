@@ -13,7 +13,6 @@ const NAV = [
   { label: 'Profil', href: '/#profil' },
   { label: 'Layanan', href: '/#layanan' },
   { label: 'Kolaborasi', href: '/#kolaborasi' },
-  { label: 'Tim', href: '/#tim' },
   { label: 'Formulir', href: '/#formulir' },
   { label: 'Kontak', href: '/#kontak' },
   { label: 'Blog', href: '/blog' },

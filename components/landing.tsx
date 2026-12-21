@@ -105,7 +105,6 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
             <a href="#profil" onClick={closeMenu}>Profil</a>
             <a href="#layanan" onClick={closeMenu}>Layanan</a>
             <a href="#kolaborasi" onClick={closeMenu}>Kolaborasi</a>
-            <a href="#tim" onClick={closeMenu}>Tim</a>
             <a href="#formulir" onClick={closeMenu}>Formulir</a>
             <a href="#kontak" onClick={closeMenu}>Kontak</a>
             <Link href="/blog" onClick={closeMenu}>Blog</Link>
@@ -211,23 +210,6 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
                 ))}
               </ul>
             </div>
-          </div>
-        </section>
-
-        <section id="tim" className="landing-section landing-container landing-reveal" aria-labelledby="team-title">
-          <div className="landing-section-intro">
-            <span className="landing-eyebrow">{c.team.eyebrow}</span>
-            <h2 id="team-title">{c.team.title}</h2>
-            <p style={{ maxWidth: 760, marginTop: 12, color: 'var(--landing-muted)' }}>{c.team.description}</p>
-          </div>
-          <div className="landing-capabilities" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
-            {c.team.members.map((m) => (
-              <article key={m.name} style={{ textAlign: 'center' }}>
-                <div style={{ width: 56, height: 56, borderRadius: 999, background: '#eef2ff', color: '#3451c7', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, margin: '0 auto 12px' }}>{m.initials}</div>
-                <h3>{m.name}</h3>
-                <p>{m.role}</p>
-              </article>
-            ))}
           </div>
         </section>
 
