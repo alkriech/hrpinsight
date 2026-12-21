@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, Eye, FileText, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import { Eye, FileText, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, Action, Blank, PageHead, message } from './app-ui';
 import { renderMarkdown } from '@/lib/markdown';
@@ -100,10 +100,11 @@ export function BlogAdmin() {
     finally { setBusy(false); }
   };
 
-  const save = async () => {
+  const save = async (statusOverride?: string) => {
     setBusy(true);
     setError('');
     try {
+      const status = statusOverride ?? form.status;
       const payload = {
         title: form.title,
         slug: form.slug || slugify(form.title),
@@ -112,12 +113,13 @@ export function BlogAdmin() {
         author: form.author,
         category: form.category,
         tags: form.tags.split(',').map(tag => tag.trim()).filter(Boolean),
-        status: form.status,
+        status,
         published_at: form.published_at,
         cover_media_id: form.cover_media_id || null,
       };
       await api(editing ? `blog/admin/posts/${editing.id}` : 'blog/admin/posts', editing ? 'PUT' : 'POST', payload);
-      toast.success(editing ? 'Artikel diperbarui.' : 'Artikel dibuat.');
+      if (statusOverride) setForm(current => ({ ...current, status: statusOverride }));
+      toast.success(status === 'published' ? 'Artikel disimpan dan diterbitkan.' : (editing ? 'Artikel diperbarui.' : 'Artikel dibuat.'));
       reset();
       await load();
     }
@@ -151,40 +153,47 @@ export function BlogAdmin() {
   };
 
   return (
-    <>
+    <div className="stack">
       <PageHead eyebrow="Publikasi" title="Blog HRP" text="Kelola artikel yang tampil di halaman publik /blog.">
         {posts && <Action onClick={() => { reset(); document.getElementById('blog-editor')?.scrollIntoView({ behavior: 'smooth' }); }}><Plus size={16} /> Artikel baru</Action>}
       </PageHead>
       {error && <p className="blog-admin-error" role="alert">{error}</p>}
-      {!posts ? <p>Memuat artikel…</p> : posts.length === 0 ? (
-        <Blank title="Belum ada artikel" text="Buat artikel pertama untuk ditampilkan di blog publik." icon={FileText} />
-      ) : (
-        <div className="blog-admin-list">
-          {posts.map(post => (
-            <article className="blog-admin-row" key={post.id}>
-              <div>
-                <strong>{post.title}</strong>
-                <small>/{post.slug} · {post.category?.name ?? 'Tanpa kategori'} · {post.reading_minutes} menit baca</small>
-              </div>
-              <span className={`status status-${post.status === 'published' ? 'published' : post.status === 'archived' ? 'closed' : 'draft'}`}>
-                {post.status === 'published' ? 'Terbit' : post.status === 'archived' ? 'Arsip' : 'Draf'}
-              </span>
-              <small>{post.published_at ?? '—'}</small>
-              <small>{new Date(post.updated_at).toLocaleDateString('id-ID')}</small>
-              <div className="blog-admin-row-actions">
-                <Action variant="outline" onClick={() => startEdit(post)} aria-label={`Ubah ${post.title}`}><Pencil size={15} /> Ubah</Action>
-                <Action variant="outline" onClick={() => changeStatus(post)} busy={busy}>
-                  {post.status === 'published' ? 'Tarik' : 'Terbitkan'}
-                </Action>
-                {post.status === 'published' && (
-                  <Action variant="outline" asChild><Link href={`/blog/${post.slug}`} aria-label={`Lihat ${post.title}`}><Eye size={15} /><ArrowUpRight size={14} /></Link></Action>
-                )}
-                <Action variant="destructive" onClick={() => remove(post)} busy={busy} aria-label={`Hapus ${post.title}`}><Trash2 size={15} /></Action>
-              </div>
-            </article>
-          ))}
+
+      <section className="panel" aria-labelledby="blog-list-title">
+        <div className="panel-heading">
+          <h2 id="blog-list-title">Daftar artikel</h2>
+          <small className="muted">{posts ? `${posts.length} artikel` : 'Memuat…'}</small>
         </div>
-      )}
+        {!posts ? <p className="loading-line">Memuat artikel...</p> : posts.length === 0 ? (
+          <Blank title="Belum ada artikel" text="Buat artikel pertama untuk ditampilkan di blog publik." icon={FileText} />
+        ) : (
+          <div className="blog-admin-list">
+            {posts.map(post => (
+              <article className="blog-admin-row" key={post.id}>
+                <div className="blog-admin-row-main">
+                  <strong>{post.title}</strong>
+                  <small>/{post.slug} · {post.category?.name ?? 'Tanpa kategori'} · {post.reading_minutes} menit baca</small>
+                </div>
+                <span className={`status status-${post.status === 'published' ? 'published' : post.status === 'archived' ? 'closed' : 'draft'}`}>
+                  {post.status === 'published' ? 'Terbit' : post.status === 'archived' ? 'Arsip' : 'Draf'}
+                </span>
+                <small className="muted">{post.published_at ?? '-'}</small>
+                <small className="muted">{new Date(post.updated_at).toLocaleDateString('id-ID')}</small>
+                <div className="blog-admin-row-actions">
+                  <Action variant="outline" size="sm" onClick={() => startEdit(post)} aria-label={`Ubah ${post.title}`}><Pencil size={14} /> Ubah</Action>
+                  <Action variant="outline" size="sm" onClick={() => changeStatus(post)} busy={busy}>
+                    {post.status === 'published' ? 'Tarik' : 'Terbitkan'}
+                  </Action>
+                  {post.status === 'published' && (
+                    <Action variant="outline" size="sm" asChild><Link href={`/blog/${post.slug}`} aria-label={`Lihat ${post.title}`}><Eye size={14} /> Lihat</Link></Action>
+                  )}
+                  <Action variant="destructive" size="sm" onClick={() => remove(post)} busy={busy} aria-label={`Hapus ${post.title}`}><Trash2 size={14} /></Action>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
 
       <section id="blog-editor" className="panel" aria-labelledby="blog-editor-title">
         <div className="panel-heading">
@@ -193,50 +202,56 @@ export function BlogAdmin() {
         </div>
         <div className="blog-admin-form">
           <div className="blog-admin-grid">
-            <div className="field"><label htmlFor="blog-title">Judul</label><input id="blog-title" value={form.title} onChange={e => setTitle(e.target.value)} maxLength={200} /></div>
-            <div className="field"><label htmlFor="blog-slug">Slug</label><input id="blog-slug" value={form.slug} onChange={e => { setSlugTouched(true); set('slug', e.target.value); }} maxLength={140} /></div>
-            <div className="field"><label htmlFor="blog-author">Penulis</label><input id="blog-author" value={form.author} onChange={e => set('author', e.target.value)} maxLength={120} /></div>
-            <div className="field"><label htmlFor="blog-date">Tanggal terbit</label><input id="blog-date" type="date" value={form.published_at} onChange={e => set('published_at', e.target.value)} /></div>
-            <div className="field"><label htmlFor="blog-category">Kategori</label><input id="blog-category" list="blog-categories" value={form.category} onChange={e => set('category', e.target.value)} maxLength={100} /><datalist id="blog-categories">{facets.categories.map(term => <option key={term.id} value={term.name} />)}</datalist></div>
-            <div className="field"><label htmlFor="blog-tags">Tag (pisahkan dengan koma)</label><input id="blog-tags" list="blog-tags-list" value={form.tags} onChange={e => set('tags', e.target.value)} /><datalist id="blog-tags-list">{facets.tags.map(term => <option key={term.id} value={term.name} />)}</datalist></div>
+            <div className="field"><label>Judul<input id="blog-title" value={form.title} onChange={e => setTitle(e.target.value)} maxLength={200} placeholder="Judul artikel" /></label></div>
+            <div className="field"><label>Slug<input id="blog-slug" value={form.slug} onChange={e => { setSlugTouched(true); set('slug', e.target.value); }} maxLength={140} placeholder="slug-artikel" /></label></div>
+            <div className="field"><label>Penulis<input id="blog-author" value={form.author} onChange={e => set('author', e.target.value)} maxLength={120} /></label></div>
+            <div className="field"><label>Tanggal terbit<input id="blog-date" type="date" value={form.published_at} onChange={e => set('published_at', e.target.value)} /></label></div>
+            <div className="field"><label>Kategori<input id="blog-category" list="blog-categories" value={form.category} onChange={e => set('category', e.target.value)} maxLength={100} placeholder="Pilih atau ketik kategori" /></label><datalist id="blog-categories">{facets.categories.map(term => <option key={term.id} value={term.name} />)}</datalist></div>
+            <div className="field"><label>Tag (pisahkan dengan koma)<input id="blog-tags" list="blog-tags-list" value={form.tags} onChange={e => set('tags', e.target.value)} placeholder="riset, pelatihan" /></label><datalist id="blog-tags-list">{facets.tags.map(term => <option key={term.id} value={term.name} />)}</datalist></div>
           </div>
-          <div className="field"><label htmlFor="blog-excerpt">Ringkasan</label><textarea id="blog-excerpt" value={form.excerpt} onChange={e => set('excerpt', e.target.value)} maxLength={320} /></div>
-          <div className="field"><label htmlFor="blog-status">Status</label>
-            <select id="blog-status" value={form.status} onChange={e => set('status', e.target.value)}>
-              <option value="draft">Draf</option><option value="published">Terbit</option><option value="archived">Arsip</option>
-            </select>
-          </div>
-          <div className="field">
-            <label htmlFor="blog-cover">Sampul artikel</label>
-            <div className="blog-admin-upload">
-              {form.cover_url && <img className="blog-admin-cover" src={form.cover_url} alt="Pratinjau sampul" />}
-              <input id="blog-cover" type="file" accept="image/png,image/jpeg,image/webp" onChange={e => upload(e.target.files?.[0], 'cover')} disabled={busy} />
+          <div className="field"><label>Ringkasan<textarea id="blog-excerpt" value={form.excerpt} onChange={e => set('excerpt', e.target.value)} maxLength={320} rows={3} placeholder="Ringkasan singkat untuk kartu artikel dan SEO." /></label></div>
+          <div className="blog-admin-grid">
+            <div className="field"><label>Status
+              <select id="blog-status" className="blog-admin-select" value={form.status} onChange={e => set('status', e.target.value)}>
+                <option value="draft">Draf</option><option value="published">Terbit</option><option value="archived">Arsip</option>
+              </select>
+            </label></div>
+            <div className="field">
+              <label>Sampul artikel
+                <div className="blog-admin-upload">
+                  {form.cover_url ? <img className="blog-admin-cover" src={form.cover_url} alt="Pratinjau sampul" /> : <div className="blog-admin-cover-placeholder">Belum ada sampul</div>}
+                  <input id="blog-cover" type="file" accept="image/png,image/jpeg,image/webp" onChange={e => upload(e.target.files?.[0], 'cover')} disabled={busy} />
+                </div>
+              </label>
             </div>
           </div>
           <div className="field">
             <label htmlFor="blog-content">Isi artikel (Markdown)</label>
-            <div className="blog-admin-actions">
-              <Action variant="outline" onClick={() => setPreview(false)}>Tulis</Action>
-              <Action variant="outline" onClick={() => setPreview(true)}>Pratinjau</Action>
-              <label className="action" style={{ cursor: 'pointer' }}>
-                <Upload size={16} /> Gambar isi
+            <div className="blog-admin-editor-head">
+              <div className="blog-admin-tabs">
+                <button type="button" className={`blog-admin-tab${!preview ? ' is-active' : ''}`} onClick={() => setPreview(false)}>Tulis</button>
+                <button type="button" className={`blog-admin-tab${preview ? ' is-active' : ''}`} onClick={() => setPreview(true)}>Pratinjau</button>
+              </div>
+              <label className="action blog-admin-upload-btn" style={{ cursor: 'pointer', margin: 0 }}>
+                <Upload size={16} /> Sisipkan gambar
                 <input type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e => upload(e.target.files?.[0], 'content')} disabled={busy} />
               </label>
             </div>
             {preview ? (
-              <div className="blog-admin-preview" dangerouslySetInnerHTML={{ __html: renderMarkdown(form.content_md) }} />
+              <div className="blog-admin-preview" dangerouslySetInnerHTML={{ __html: renderMarkdown(form.content_md) || '<p class="muted">Belum ada konten untuk dipratinjau.</p>' }} />
             ) : (
-              <textarea id="blog-content" className="blog-admin-markdown" value={form.content_md} onChange={e => set('content_md', e.target.value)} />
+              <textarea id="blog-content" className="blog-admin-markdown" value={form.content_md} onChange={e => set('content_md', e.target.value)} placeholder={'Tulis artikel dalam format Markdown.\n\n## Subjudul\nParagraf...'} />
             )}
           </div>
-          <div className="blog-admin-actions">
-            <Action onClick={save} busy={busy} disabled={!form.title.trim() || form.content_md.trim().length < 20}>
+          <div className="blog-admin-actions blog-admin-actions-end">
+            <Action variant="outline" onClick={reset}>Batal</Action>
+            <Action variant="outline" onClick={() => save('published')} busy={busy} disabled={!form.title.trim() || form.content_md.trim().length < 20}>Simpan &amp; terbitkan</Action>
+            <Action onClick={() => save()} busy={busy} disabled={!form.title.trim() || form.content_md.trim().length < 20}>
               {editing ? 'Simpan perubahan' : 'Simpan artikel'}
             </Action>
-            <Action variant="outline" onClick={() => set('status', 'published')} busy={busy} disabled={!form.title.trim() || form.content_md.trim().length < 20}>Simpan &amp; terbitkan</Action>
           </div>
         </div>
       </section>
-    </>
+    </div>
   );
 }
