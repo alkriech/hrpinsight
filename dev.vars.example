@@ -24,3 +24,9 @@ SETUP_MODE=disabled
 # GROQ_API_KEY=
 # GEMINI_MODEL=gemini-flash-latest
 # GROQ_MODEL=openai/gpt-oss-120b
+
+# Phase 3 (pengajuan layanan): notifikasi email/WhatsApp saat ini hanya dicatat
+# di tabel request_notifications (status=logged). Belum ada pengiriman otomatis.
+# Siapkan kredensial provider (SMTP/API) dan SOP petugas sebelum go-live.
+# REQUEST_NOTIFY_EMAIL_TO=
+# REQUEST_NOTIFY_WHATSAPP_TO=

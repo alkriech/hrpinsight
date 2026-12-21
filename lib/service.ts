@@ -830,6 +830,7 @@ export function createService(env: AppEnv) {
             await rate('public-request:' + (request.headers.get('cf-connecting-ip') ?? 'unknown'), 10, 3600);
             const contentType = request.headers.get('content-type') ?? '';
             if (contentType.includes('multipart/form-data')) {
+                if (Number(request.headers.get('content-length') ?? 0) > 15 * 1024 * 1024) fail(413, 'Ukuran pengajuan terlalu besar.');
                 const formData = await request.formData().catch(() => null);
                 if (!formData) fail(400, 'Format pengajuan tidak valid.');
                 if (String(formData.get('hp') ?? '')) fail(400, 'Pengiriman gagal. Muat ulang halaman.');
