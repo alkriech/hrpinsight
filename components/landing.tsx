@@ -122,8 +122,8 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
             ) : (
               <div className="landing-hero-copy">
                 <span className="landing-eyebrow">Yayasan Hasnur Centre · HRP</span>
-                <h1 id="landing-title">Pertanyaan lapangan menjadi <em style={{ fontStyle: 'italic', color: '#174ea6' }}>bukti yang bisa dipercaya.</em></h1>
-                <p>HAFECS Research &amp; Publication membaca kondisi nyata, membantu merancang intervensi, dan mengukur dampaknya.</p>
+                <h1 id="landing-title">Dari pertanyaan lapangan menjadi <em style={{ fontStyle: 'italic', color: '#4f6ef7' }}>bukti yang dipercaya.</em></h1>
+                <p>HAFECS Research &amp; Publication membantu organisasi pendidikan memahami kondisi nyata, merancang intervensi yang lebih tepat, dan membaca dampaknya secara utuh.</p>
                 <div className="landing-hero-actions">
                   <Button asChild className="landing-button"><a href="#formulir">Ajukan layanan<ArrowRight size={18} aria-hidden="true" /></a></Button>
                   <Button asChild className="landing-button landing-button-secondary"><Link href="/ringkasan">Masuk ke workspace</Link></Button>
@@ -167,8 +167,8 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
         <section id="profil" className="landing-overview landing-section landing-container landing-reveal" aria-labelledby="overview-title">
           <div className="landing-section-intro">
             <span className="landing-eyebrow">TENTANG HRP</span>
-            <h2 id="overview-title">Riset, pelatihan, dan <em style={{ fontStyle: 'italic', color: '#174ea6' }}>publikasi.</em></h2>
-            <p style={{ maxWidth: 760, marginTop: 12, color: 'var(--landing-muted)' }}>HRP adalah unit Research &amp; Publication Yayasan Hasnur Centre. Kerjanya menghubungkan kebutuhan lapangan dengan keputusan yang bisa ditindaklanjuti.</p>
+            <h2 id="overview-title">Bukan sekadar riset. Bukan sekadar <em style={{ fontStyle: 'italic', color: '#4f6ef7' }}>publikasi.</em></h2>
+            <p style={{ maxWidth: 760, marginTop: 12, color: 'var(--landing-muted)' }}>HRP adalah unit Research &amp; Publication Yayasan Hasnur Centre. Kami bekerja di titik temu antara riset, pelatihan, dan penguatan ekosistem pendidikan.</p>
           </div>
           <div className="landing-capabilities">
             <article><ClipboardList size={26} aria-hidden="true" /><h3>Baca kebutuhan nyata</h3><p>Riset dan pemetaan untuk memahami konteks sebelum merancang solusi.</p></article>
@@ -180,7 +180,7 @@ export default function LandingPage({ hero = 'classic' }: { hero?: 'classic' | '
         <section id="layanan" className="landing-section landing-container landing-reveal" aria-labelledby="layanan-title">
           <div className="landing-section-intro">
             <span className="landing-eyebrow">AREA LAYANAN</span>
-            <h2 id="layanan-title">Dari riset sampai <em style={{ fontStyle: 'italic', color: '#174ea6' }}>dampak.</em></h2>
+            <h2 id="layanan-title">Dari riset sampai <em style={{ fontStyle: 'italic', color: '#4f6ef7' }}>dampak.</em></h2>
           </div>
           <div className="landing-capabilities" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
             <article><ClipboardList size={24} aria-hidden="true" /><h3>Riset &amp; Pemetaan Kebutuhan</h3><p>Survei, wawancara, dan need analysis untuk membaca kondisi nyata.</p></article>

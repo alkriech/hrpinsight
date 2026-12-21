@@ -4,19 +4,6 @@
   padding: 56px 0 84px;
 }
 
-/* Editorial blue-and-gold theme */
-.blog-page-inner h1,
-.blog-public-article h1,
-.blog-public-article h2 {
-  font-family: Georgia, "Times New Roman", serif;
-  font-weight: 500;
-}
-.blog-card,
-.blog-public-card,
-.blog-public-wrap {
-  border-color: #dde5f1 !important;
-}
-
 .blog-page-heading {
   max-width: 44rem;
   margin-bottom: 34px;

@@ -1,6 +1,5 @@
-@import "./clay-blue-gold.css";
 /* Landing-only tokens keep the workspace and login styles unchanged. */
-.landing-page{--landing-blue:#174ea6;--landing-ink:#172033;--landing-muted:#667085;min-height:100dvh;background:#fbfcff;color:var(--landing-ink);font-family:Geist,Arial,Helvetica,sans-serif;overflow-x:clip}
+.landing-page{--landing-blue:#2563eb;--landing-ink:#0f172a;--landing-muted:#53627a;min-height:100dvh;background:#fff;color:var(--landing-ink);font-family:Geist,Arial,Helvetica,sans-serif;overflow-x:clip}
 .landing-page .landing-container{width:min(100% - 6rem,76rem);margin-inline:auto}
 .landing-page main:focus{outline:none}
 .landing-page [id]{scroll-margin-top:12px}
@@ -205,93 +204,6 @@
 .landing-page .landing-hub-top>span:last-child{font-size:.625rem}
 .landing-page .landing-service{padding:17px}
 .landing-page .landing-form-action .landing-button{width:100%;white-space:normal}
-}
-
-/* Clay-inspired editorial surface with blue and gold accents. */
-.landing-page .landing-header-inner {
-  max-width: 76rem;
-  background: #ffffffcc;
-  backdrop-filter: blur(18px);
-  border: 1px solid #dce5f3;
-  box-shadow: 0 12px 34px rgba(25,55,102,.08);
-}
-.landing-page .landing-header-scrolled .landing-header-inner { background: #ffffffef; }
-.landing-page .landing-header-inner { top: 10px; }
-.landing-page .landing-nav a { color: #42516a; }
-.landing-page .landing-nav a:hover { color: #174ea6; }
-.landing-page .landing-header-login,
-.landing-page .landing-button {
-  background: #174ea6;
-  border-color: #174ea6;
-  border-radius: 999px;
-  box-shadow: 0 8px 20px rgba(23,78,166,.16);
-}
-.landing-page .landing-button-secondary {
-  background: #fff;
-  color: #172033;
-  border-color: #d9e1ef;
-  box-shadow: none;
-}
-.landing-page .landing-hero {
-  background:
-    radial-gradient(circle at 82% 16%, rgba(201,154,50,.18), transparent 23rem),
-    linear-gradient(180deg,#f9fbff 0%,#eff4fc 68%,#fff 100%);
-  border-bottom: 1px solid #e1e7f1;
-}
-.landing-page .landing-hero h1 {
-  font-family: Georgia, "Times New Roman", serif;
-  font-weight: 500;
-  letter-spacing: -.045em;
-  max-width: 54rem;
-  margin-inline: auto;
-}
-.landing-page .landing-hero h1 em { color: #174ea6 !important; }
-.landing-page .landing-eyebrow { color: #174ea6; }
-.landing-page .landing-form-hub {
-  border: 1px solid #dfe6f1;
-  background: rgba(255,255,255,.94);
-  border-radius: 20px;
-  box-shadow: 0 30px 70px rgba(31,58,105,.13);
-}
-.landing-page .landing-hub-top { border-bottom-color: #edf0f5; }
-.landing-page .landing-status-dot { background: #c99a32; }
-.landing-page .landing-service {
-  border-radius: 15px;
-  border-color: #e1e7f1;
-  background: #fff;
-}
-.landing-page .landing-service-request { background: linear-gradient(145deg,#f8fbff,#fff 74%); }
-.landing-page .landing-service-feedback { background: linear-gradient(145deg,#fffdf6,#fff 74%); }
-.landing-page .landing-icon-blue { color: #174ea6; background: #eaf1fd; }
-.landing-page .landing-icon-purple { color: #956d19; background: #fbf3d9; }
-.landing-page .landing-section h2,
-.landing-page .landing-bottom-cta h2,
-.landing-page .landing-section-copy h2 {
-  font-family: Georgia, "Times New Roman", serif;
-  font-weight: 500;
-  color: #172033;
-}
-.landing-page .landing-section h2 em { color: #174ea6 !important; }
-.landing-page .landing-capabilities article {
-  border-top: 1px solid #dfe5ef;
-  padding-top: 22px;
-}
-.landing-page .landing-capabilities article>svg { color: #174ea6; }
-.landing-page .landing-workspace-visual,
-.landing-page .landing-privacy-visual {
-  background: linear-gradient(145deg,#edf3fd,#fdfaf2);
-  border: 1px solid #dde5f1;
-}
-.landing-page .landing-workspace-card { border-color: #dce4f1; }
-.landing-page .landing-check-list svg { color: #c99a32; }
-.landing-page .landing-bottom-cta {
-  background:
-    radial-gradient(circle at 15% 20%,rgba(37,99,235,.12),transparent 24rem),
-    radial-gradient(circle at 85% 80%,rgba(201,154,50,.16),transparent 23rem),
-    #f7f9fd;
-  border-block-color: #e2e7f0;
-}
-.landing-page .landing-footer { border-top: 1px solid #e5e9f1; }
 .landing-page .landing-section h2,.landing-page .landing-bottom-cta h2{font-size:2.1rem}
 .landing-page .landing-privacy-list>div{gap:10px}
-.landing-page .landing-privacy-list dt{font-size:.75rem}
+.landing-page .landing-privacy-list dt{font-size:.75rem}}
